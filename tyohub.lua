@@ -4,6 +4,7 @@
 -- UPDATED: Summit spot after CP20 set to (-6767.1, 1310.2, -10083.6),
 --          then TP to red portal (-6830.55, 1311.0, -9846.85)
 --          + AUTO SCALE UI SESUAI UKURAN LAYAR / SPLIT SCREEN
+--          + SPOT MANCING DANAU UPDATED (-9545.5, 873.5, -10379.8)
 -- ==============================================================================
 if not game:IsLoaded() then
 	game.Loaded:Wait()
@@ -500,7 +501,7 @@ local FishingSpots = {
 	["Spot Mancing Jembatan"] = CFrame.new(-6783.74756, 1322.81006, -9757.34473, 0.0899723172, -9.34088291e-08, 0.995944262, 1.76120434e-08, 1, 9.21981638e-08, -0.995944262, 9.24533072e-09, 0.0899723172),
 	["Spot Mancing Core"] = CFrame.new(-9069.33887, 1250.32092, -6510.3374, 0.99812746, -7.96398965e-08, -0.0611686334, 8.05492206e-08, 1, 1.24000188e-08, 0.0611686334, -1.73038845e-08, 0.99812746),
 	["Spot Mancing Ikan Anomali"] = CFrame.new(-8199.52832, 1238.83752, -6278.13135, -0.999144316, 1.1644854e-08, -0.0413601957, 1.63464247e-08, 1, -1.13335595e-07, 0.0413601957, -1.13914709e-07, -0.999144316),
-	["Spot Mancing Danau"] = CFrame.new(-9492.4, 1334.6, -10328.1)
+	["Spot Mancing Danau"] = CFrame.new(-9545.5, 873.5, -10379.8)
 }
 local NpcSellCFrame = CFrame.new(-7066.7, 1310.7, -9584.8)
 
