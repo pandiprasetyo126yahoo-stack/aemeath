@@ -5,7 +5,6 @@
 --          then TP to red portal (-6830.55, 1311.0, -9846.85)
 --          + AUTO SCALE UI SESUAI UKURAN LAYAR / SPLIT SCREEN
 --          + SPOT MANCING DANAU UPDATED (-9545.5, 873.5, -10379.8)
---          + AUTO SUMMIT LOOP FIXED
 -- ==============================================================================
 if not game:IsLoaded() then
 	game.Loaded:Wait()
@@ -56,8 +55,34 @@ getgenv().TyoConfig = {
 	AutoSaveEnabled = true,
 	AutoLoadEnabled = true,
 	AutoAddAllFishTrade = false,
+	AutoAddCoinAndPearlTrade = false,
+	FavEventFishOnly = false,
 	ShowCoordUnderTitle = false,
 
+	FavRarities = {
+		["Common"] = false, ["UnCommon"] = false, ["Rare"] = false, ["Epic"] = false,
+		["Legendary"] = true, ["Mythical"] = true, ["Secret"] = true, ["Forgotten"] = true, ["Aether"] = true
+	},
+	FavMutations = {
+		["Galaxy"] = false, ["Corrupt"] = false, ["Gemstone"] = false, ["Ghost"] = false,
+		["Lightning"] = false, ["Fairy Dust"] = true, ["Gold"] = false, ["Midnight"] = false,
+		["Radioactive"] = false, ["Stone"] = false, ["Holographic"] = false, ["Albino"] = false,
+		["Sandy"] = false, ["Cosmic"] = false, ["Normal"] = false, ["Elemental"] = false,
+		["Festive"] = false, ["8-Bit"] = false, ["Bloodmoon"] = false, ["Abyssal"] = false,
+		["Strawberry"] = false, ["Void"] = false, ["Cupid"] = false
+	},
+	UnfavRarities = {
+		["Common"] = false, ["UnCommon"] = false, ["Rare"] = false, ["Epic"] = false,
+		["Legendary"] = false, ["Mythical"] = false, ["Secret"] = false, ["Forgotten"] = false
+	},
+	UnfavMutations = {
+		["Galaxy"] = false, ["Corrupt"] = false, ["Gemstone"] = false, ["Ghost"] = false,
+		["Lightning"] = false, ["Fairy Dust"] = true, ["Gold"] = false, ["Midnight"] = false,
+		["Radioactive"] = false, ["Stone"] = false, ["Holographic"] = false, ["Albino"] = false,
+		["Sandy"] = false, ["Cosmic"] = false, ["Normal"] = false, ["Elemental"] = false,
+		["Festive"] = false, ["8-Bit"] = false, ["Bloodmoon"] = false, ["Abyssal"] = false,
+		["Strawberry"] = false, ["Void"] = false, ["Cupid"] = false
+	},
 	SpotLoopConfig = {
 		["Spot Mancing Jembatan"] = { Enabled = false, Timer = "10" },
 		["Spot Mancing Core"] = { Enabled = false, Timer = "10" },
@@ -65,7 +90,12 @@ getgenv().TyoConfig = {
 		["Spot Mancing Danau"] = { Enabled = false, Timer = "10" }
 	}
 }
+getgenv().TyoConfig.UnfavMutations["Fairy Dust"] = false
 
+getgenv().FavRarities = getgenv().TyoConfig.FavRarities
+getgenv().FavMutations = getgenv().TyoConfig.FavMutations
+getgenv().UnfavRarities = getgenv().TyoConfig.UnfavRarities
+getgenv().UnfavMutations = getgenv().TyoConfig.UnfavMutations
 getgenv().SpotLoopConfig = getgenv().TyoConfig.SpotLoopConfig
 
 local function EnsureSpotLoopDefaults()
@@ -101,6 +131,10 @@ local function LoadConfig()
 						getgenv().TyoConfig[k] = v
 					end
 				end
+				getgenv().FavRarities = getgenv().TyoConfig.FavRarities
+				getgenv().FavMutations = getgenv().TyoConfig.FavMutations
+				getgenv().UnfavRarities = getgenv().TyoConfig.UnfavRarities
+				getgenv().UnfavMutations = getgenv().TyoConfig.UnfavMutations
 				getgenv().SpotLoopConfig = getgenv().TyoConfig.SpotLoopConfig
 				EnsureSpotLoopDefaults()
 
@@ -140,7 +174,13 @@ local function ResetConfig()
 			AutoSaveEnabled = true,
 			AutoLoadEnabled = true,
 			AutoAddAllFishTrade = false,
+			AutoAddCoinAndPearlTrade = false,
+			FavEventFishOnly = false,
 			ShowCoordUnderTitle = false,
+			FavRarities = { ["Common"] = false, ["UnCommon"] = false, ["Rare"] = false, ["Epic"] = false, ["Legendary"] = true, ["Mythical"] = true, ["Secret"] = true, ["Forgotten"] = true, ["Aether"] = true },
+			FavMutations = { ["Galaxy"] = false, ["Corrupt"] = false, ["Gemstone"] = false, ["Ghost"] = false, ["Lightning"] = false, ["Fairy Dust"] = true, ["Gold"] = false, ["Midnight"] = false, ["Radioactive"] = false, ["Stone"] = false, ["Holographic"] = false, ["Albino"] = false, ["Sandy"] = false, ["Cosmic"] = false, ["Normal"] = false, ["Elemental"] = false, ["Festive"] = false, ["8-Bit"] = false, ["Bloodmoon"] = false, ["Abyssal"] = false, ["Strawberry"] = false, ["Void"] = false, ["Cupid"] = false },
+			UnfavRarities = { ["Common"] = false, ["UnCommon"] = false, ["Rare"] = false, ["Epic"] = false, ["Legendary"] = false, ["Mythical"] = false, ["Secret"] = false, ["Forgotten"] = false },
+			UnfavMutations = { ["Galaxy"] = false, ["Corrupt"] = false, ["Gemstone"] = false, ["Ghost"] = false, ["Lightning"] = false, ["Fairy Dust"] = false, ["Gold"] = false, ["Midnight"] = false, ["Radioactive"] = false, ["Stone"] = false, ["Holographic"] = false, ["Albino"] = false, ["Sandy"] = false, ["Cosmic"] = false, ["Normal"] = false, ["Elemental"] = false, ["Festive"] = false, ["8-Bit"] = false, ["Bloodmoon"] = false, ["Abyssal"] = false, ["Strawberry"] = false, ["Void"] = false, ["Cupid"] = false },
 			SpotLoopConfig = {
 				["Spot Mancing Jembatan"] = { Enabled = false, Timer = "10" },
 				["Spot Mancing Core"] = { Enabled = false, Timer = "10" },
@@ -148,6 +188,10 @@ local function ResetConfig()
 				["Spot Mancing Danau"] = { Enabled = false, Timer = "10" }
 			}
 		}
+		getgenv().FavRarities = getgenv().TyoConfig.FavRarities
+		getgenv().FavMutations = getgenv().TyoConfig.FavMutations
+		getgenv().UnfavRarities = getgenv().TyoConfig.UnfavRarities
+		getgenv().UnfavMutations = getgenv().TyoConfig.UnfavMutations
 		getgenv().SpotLoopConfig = getgenv().TyoConfig.SpotLoopConfig
 		getgenv().SelectedFishingSpot = "Spot Mancing Jembatan"
 		if delfile and isfile and isfile(CONFIG_FILE) then
@@ -430,9 +474,9 @@ getgenv().AutoSellRunning = false
 getgenv().AutoSellTimerInput = getgenv().TyoConfig.AutoSellTimer
 getgenv().AutoGalatamaRunning = true
 getgenv().AutoSummitRunning = false
-getgenv().SummitLoopId = 0
 getgenv().AutoDetectCoreEvent = false
 getgenv().LoopSpotEnabled = false
+getgenv().AutoFavoriteRunning = false
 getgenv().HighJumpRunning = false
 getgenv().JumpPowerValue = 100
 
@@ -619,8 +663,46 @@ local function TriggerSellToNpc()
 end
 
 ------------------------------------------------------------------
--- INVENTORY & TRADE UTILITIES
+-- AUTO FAVORITE (KHUSUS IKAN ACARA / EVENT SUPPORT)
 ------------------------------------------------------------------
+local EventFishNames = {
+	["talon serpent"] = true,
+	["emerald winter whale"] = true,
+	["strawberry choc megalodon"] = true,
+	["gran"] = true,
+	["glacial serpent"] = true,
+	["pelagon"] = true,
+	["leviathan"] = true,
+	["love nessie"] = true,
+	["dark megalodon"] = true,
+	["machodon"] = true,
+	["enchanted angelfish"] = true,
+	["cosmic starlight scampi"] = true
+}
+
+local function IsEventFish(fish)
+	local nameLower = string.lower(tostring(fish.Name or ""))
+	local tagLower = string.lower(tostring(fish.EventTag or fish.Category or fish.Pool or ""))
+
+	if EventFishNames[nameLower] then
+		return true
+	end
+	if string.find(nameLower, "acara") or string.find(nameLower, "event") then
+		return true
+	end
+	if string.find(tagLower, "acara") or string.find(tagLower, "event") or string.find(tagLower, "hadiah") then
+		return true
+	end
+	return false
+end
+
+local function GetInventoryRemote()
+	local repStorage = game:GetService("ReplicatedStorage")
+	return repStorage:FindFirstChild("Remote")
+		and repStorage.Remote:FindFirstChild("Mancing")
+		and repStorage.Remote.Mancing:FindFirstChild("TandaiFavorit")
+end
+
 local function GetServerFishData()
 	local fishDataList = {}
 	pcall(function()
@@ -640,7 +722,9 @@ local function GetServerFishData()
 								UUID = tostring(fish.uid or fish.UUID),
 								Name = tostring(fish.nama or fish.Name or ""),
 								Rarity = tostring(fish.rarity or fish.Rarity or ""),
-								Mutation = tostring(fish.mutasi or fish.Mutation or "")
+								Mutation = tostring(fish.mutasi or fish.Mutation or ""),
+								EventTag = tostring(fish.event or fish.Event or fish.acara or fish.Acara or fish.kategori or fish.Category or ""),
+								IsFavorited = fish.favorit or fish.IsFavorit or fish.IsFavorite or false
 							})
 						end
 					end
@@ -651,6 +735,88 @@ local function GetServerFishData()
 	return fishDataList
 end
 
+local function ProcessAutoFavorite()
+	pcall(function()
+		local tandaiRemote = GetInventoryRemote()
+		if not tandaiRemote then return end
+		local serverData = GetServerFishData()
+		local eventOnly = getgenv().TyoConfig.FavEventFishOnly == true
+
+		for _, fish in ipairs(serverData) do
+			if not getgenv().AutoFavoriteRunning then break end
+			local shouldFav = false
+
+			if eventOnly then
+				shouldFav = IsEventFish(fish)
+			else
+				local fishRarityLower = string.lower(fish.Rarity)
+				local fishMutationLower = string.lower(fish.Mutation)
+
+				for rName, active in pairs(getgenv().FavRarities) do
+					if active and string.lower(rName) == fishRarityLower then shouldFav = true end
+				end
+				for mName, active in pairs(getgenv().FavMutations) do
+					if active and string.find(fishMutationLower, string.lower(mName)) then shouldFav = true end
+				end
+			end
+
+			if shouldFav and not fish.IsFavorited then
+				tandaiRemote:FireServer(fish.UUID, true)
+				task.wait(0.12)
+			end
+		end
+	end)
+end
+
+task.spawn(function()
+	while true do
+		if getgenv().AutoFavoriteRunning then ProcessAutoFavorite() end
+		task.wait(2.5)
+	end
+end)
+
+local function UnfavoriteAllFish()
+	task.spawn(function()
+		pcall(function()
+			local tandaiRemote = GetInventoryRemote()
+			if not tandaiRemote then return end
+			local serverData = GetServerFishData()
+			for _, fish in ipairs(serverData) do
+				tandaiRemote:FireServer(fish.UUID, false)
+				task.wait(0.08)
+			end
+		end)
+	end)
+end
+
+local function UnfavoriteByFilter()
+	task.spawn(function()
+		pcall(function()
+			local tandaiRemote = GetInventoryRemote()
+			if not tandaiRemote then return end
+			local serverData = GetServerFishData()
+			for _, fish in ipairs(serverData) do
+				local shouldUnfav = false
+				local fishRarityLower = string.lower(fish.Rarity)
+				local fishMutationLower = string.lower(fish.Mutation)
+				for rName, active in pairs(getgenv().UnfavRarities) do
+					if active and string.lower(rName) == fishRarityLower then shouldUnfav = true end
+				end
+				for mName, active in pairs(getgenv().UnfavMutations) do
+					if active and string.find(fishMutationLower, string.lower(mName)) then shouldUnfav = true end
+				end
+				if shouldUnfav and fish.IsFavorited then
+					tandaiRemote:FireServer(fish.UUID, false)
+					task.wait(0.08)
+				end
+			end
+		end)
+	end)
+end
+
+------------------------------------------------------------------
+-- TRADE UTILITIES & AUTO ADD ALL COIN / MUTIARA (FIXED)
+------------------------------------------------------------------
 local function GetTradeRemote(actionName)
 	local res = nil
 	pcall(function()
@@ -668,6 +834,11 @@ local function GetTradeRemote(actionName)
 		end
 	end)
 	return res
+end
+
+local function IsCoinOrPearlName(nameStr)
+	local n = string.lower(tostring(nameStr or ""))
+	return string.find(n, "coin") or string.find(n, "koin") or string.find(n, "pearl") or string.find(n, "mutiara") or string.find(n, "muti")
 end
 
 local function FireTradeAdd(remote, payload, amountVal)
@@ -721,11 +892,110 @@ local function AutoAddAllFishToTrade()
 	end)
 end
 
+local RecentlyAddedCoinPearl = {}
+
+local function CollectEntriesFromTable(tbl, outList)
+	if type(tbl) ~= "table" then return end
+	for k, v in pairs(tbl) do
+		if type(v) == "table" then
+			table.insert(outList, v)
+		elseif type(k) == "string" and IsCoinOrPearlName(k) and (type(v) == "number" or type(v) == "string") then
+			table.insert(outList, { nama = k, jumlah = v })
+		end
+	end
+end
+
+local function AutoAddCoinAndPearlToTrade(forceNow)
+	pcall(function()
+		local itemRemote = GetTradeRemote("AddItem") or GetTradeRemote("TambahItem") or GetTradeRemote("AddFish")
+		local coinRemote = GetTradeRemote("AddCoin") or GetTradeRemote("TambahKoin") or GetTradeRemote("AddCurrency")
+		local pearlRemote = GetTradeRemote("AddPearl") or GetTradeRemote("TambahMutiara") or GetTradeRemote("AddCurrency")
+		if not itemRemote and not coinRemote and not pearlRemote then return end
+
+		local now = tick()
+		local cooldown = forceNow and 0.5 or 3.5
+
+		local function CanSend(key)
+			if not key or key == "" then return false end
+			local lastSent = RecentlyAddedCoinPearl[key]
+			if lastSent and (now - lastSent) < cooldown then
+				return false
+			end
+			RecentlyAddedCoinPearl[key] = now
+			return true
+		end
+
+		local containers = {LocalPlayer:FindFirstChild("Backpack"), LocalPlayer.Character}
+		for _, container in ipairs(containers) do
+			if container then
+				for _, item in ipairs(container:GetDescendants()) do
+					if IsCoinOrPearlName(item.Name) then
+						local nameLower = string.lower(item.Name)
+						local isCoin = string.find(nameLower, "coin") or string.find(nameLower, "koin")
+						local targetRemote = isCoin and (coinRemote or itemRemote) or (pearlRemote or itemRemote)
+						local key = "inst_" .. tostring(item:GetDebugId())
+						if targetRemote and CanSend(key) then
+							local qty = item:GetAttribute("Count") or item:GetAttribute("Amount") or item:GetAttribute("Jumlah")
+							FireTradeAdd(targetRemote, item, qty)
+							task.wait(0.05)
+						end
+					end
+				end
+			end
+		end
+
+		local repStorage = game:GetService("ReplicatedStorage")
+		local inventarisRemote = repStorage:FindFirstChild("Remote")
+			and repStorage.Remote:FindFirstChild("Inventaris")
+			and repStorage.Remote.Inventaris:FindFirstChild("AmbilSemua")
+
+		if inventarisRemote then
+			local ok, r1, r2 = pcall(function() return inventarisRemote:InvokeServer() end)
+			if ok then
+				local candidates = {}
+				for _, rawRes in ipairs({r1, r2}) do
+					if type(rawRes) == "table" then
+						CollectEntriesFromTable(rawRes, candidates)
+						if type(rawRes.items) == "table" then CollectEntriesFromTable(rawRes.items, candidates) end
+						if type(rawRes.Items) == "table" then CollectEntriesFromTable(rawRes.Items, candidates) end
+						if type(rawRes.Inventory) == "table" then CollectEntriesFromTable(rawRes.Inventory, candidates) end
+						if type(rawRes.inventory) == "table" then CollectEntriesFromTable(rawRes.inventory, candidates) end
+					end
+				end
+
+				for _, entry in ipairs(candidates) do
+					if type(entry) == "table" then
+						local itemName = tostring(entry.nama or entry.Name or entry.item or entry.Item or entry.tipe or entry.Type or "")
+						local itemUid = tostring(entry.uid or entry.UUID or entry.id or entry.Id or "")
+						local qty = entry.jumlah or entry.Jumlah or entry.amount or entry.Amount or entry.count or entry.Count or entry.total or entry.Total
+
+						if IsCoinOrPearlName(itemName) or IsCoinOrPearlName(itemUid) then
+							local combinedLower = string.lower(itemName .. " " .. itemUid)
+							local isCoin = string.find(combinedLower, "coin") or string.find(combinedLower, "koin")
+							local targetRemote = isCoin and (coinRemote or itemRemote) or (pearlRemote or itemRemote)
+							local payload = (itemUid ~= "" and itemUid) or itemName
+							local key = "inv_" .. tostring(payload) .. "_" .. tostring(qty or "")
+							if targetRemote and CanSend(key) then
+								FireTradeAdd(targetRemote, payload, qty)
+								task.wait(0.05)
+							end
+						end
+					end
+				end
+			end
+		end
+	end)
+end
+
 task.spawn(function()
 	while true do
 		pcall(function()
 			if getgenv().TyoConfig.AutoAddAllFishTrade then
 				AutoAddAllFishToTrade()
+			end
+
+			if getgenv().TyoConfig.AutoAddCoinAndPearlTrade then
+				AutoAddCoinAndPearlToTrade(false)
 			end
 		end)
 		task.wait(0.25)
@@ -1095,7 +1365,7 @@ local function MakePage()
 	return f
 end
 
-local tabList = {"Fishing & Sell", "🤝 Auto Trade", "Galatama", "Teleport Shop", "Summit", "Player", "Teleport Player", "Settings"}
+local tabList = {"Fishing & Sell", "⭐ Favorite", "🤝 Auto Trade", "Galatama", "Teleport Shop", "Summit", "Player", "Teleport Player", "Settings"}
 
 for _, name in ipairs(tabList) do
 	local btn = CreateNavButton(name)
@@ -1609,7 +1879,190 @@ task.spawn(function()
 end)
 
 ----------------------------------------------------
--- 2. AUTO TRADE PAGE
+-- DROPDOWN BUILDER
+----------------------------------------------------
+local function CreateMultiSelectDropdown(parent, titleText, optionsTable, targetStateTable)
+	local container = Instance.new("Frame")
+	container.Parent = parent
+	container.Size = UDim2.new(1, -5, 0, 36)
+	container.BackgroundColor3 = Color3.fromRGB(18, 24, 38)
+	container.BackgroundTransparency = 0.2
+	container.ClipsDescendants = true
+	container.ZIndex = 13
+	local cc = Instance.new("UICorner")
+	cc.CornerRadius = UDim.new(0, 6)
+	cc.Parent = container
+	local header = Instance.new("TextButton")
+	header.Parent = container
+	header.Size = UDim2.new(1, 0, 0, 36)
+	header.BackgroundTransparency = 1
+	header.Text = " " .. titleText
+	header.TextColor3 = Color3.fromRGB(210, 225, 240)
+	header.Font = Enum.Font.GothamMedium
+	header.TextSize = 11
+	header.TextXAlignment = Enum.TextXAlignment.Left
+	header.ZIndex = 14
+	local countLabel = Instance.new("TextLabel")
+	countLabel.Parent = header
+	countLabel.Size = UDim2.new(0, 120, 1, 0)
+	countLabel.Position = UDim2.new(1, -130, 0, 0)
+	countLabel.BackgroundTransparency = 1
+	countLabel.TextColor3 = Color3.fromRGB(80, 150, 255)
+	countLabel.Font = Enum.Font.GothamBold
+	countLabel.TextSize = 11
+	countLabel.TextXAlignment = Enum.TextXAlignment.Right
+	countLabel.ZIndex = 15
+	local optionsHolder = Instance.new("Frame")
+	optionsHolder.Parent = container
+	optionsHolder.Position = UDim2.new(0, 5, 0, 36)
+	optionsHolder.Size = UDim2.new(1, -10, 0, 0)
+	optionsHolder.BackgroundTransparency = 1
+	optionsHolder.ZIndex = 14
+	local listLayout = Instance.new("UIListLayout")
+	listLayout.Parent = optionsHolder
+	listLayout.SortOrder = Enum.SortOrder.LayoutOrder
+	listLayout.Padding = UDim.new(0, 4)
+	local itemButtons = {}
+	local function UpdateSummary()
+		local selectedCount = 0
+		for _, active in pairs(targetStateTable) do if active then selectedCount = selectedCount + 1 end end
+		if selectedCount == 0 then countLabel.Text = "None 🔽"
+		elseif selectedCount == #optionsTable then countLabel.Text = "All (" .. selectedCount .. ") 🔽"
+		else countLabel.Text = selectedCount .. " Selected 🔽" end
+	end
+	local selectAllBtn = Instance.new("TextButton")
+	selectAllBtn.Parent = optionsHolder
+	selectAllBtn.Size = UDim2.new(1, 0, 0, 28)
+	selectAllBtn.BackgroundColor3 = Color3.fromRGB(80, 150, 255)
+	selectAllBtn.Text = " ⚡ SELECT ALL / UNSELECT ALL"
+	selectAllBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+	selectAllBtn.Font = Enum.Font.GothamBold
+	selectAllBtn.TextSize = 10
+	selectAllBtn.TextXAlignment = Enum.TextXAlignment.Left
+	selectAllBtn.ZIndex = 15
+	local saCorner = Instance.new("UICorner")
+	saCorner.CornerRadius = UDim.new(0, 4)
+	saCorner.Parent = selectAllBtn
+	local allState = false
+	selectAllBtn.MouseButton1Click:Connect(function()
+		allState = not allState
+		for _, optName in ipairs(optionsTable) do targetStateTable[optName] = allState end
+		for optName, btn in pairs(itemButtons) do
+			btn.BackgroundColor3 = allState and Color3.fromRGB(35, 48, 78) or Color3.fromRGB(22, 29, 48)
+			btn.Text = " " .. optName .. (allState and " [✓]" or " [ ]")
+		end
+		UpdateSummary()
+		SaveConfig()
+	end)
+	for _, optName in ipairs(optionsTable) do
+		local isChecked = targetStateTable[optName] or false
+		local optBtn = Instance.new("TextButton")
+		optBtn.Parent = optionsHolder
+		optBtn.Size = UDim2.new(1, 0, 0, 28)
+		optBtn.BackgroundColor3 = isChecked and Color3.fromRGB(35, 48, 78) or Color3.fromRGB(22, 29, 48)
+		optBtn.BackgroundTransparency = 0.2
+		optBtn.Text = " " .. optName .. (isChecked and " [✓]" or " [ ]")
+		optBtn.TextColor3 = Color3.fromRGB(160, 180, 210)
+		optBtn.Font = Enum.Font.Gotham
+		optBtn.TextSize = 11
+		optBtn.TextXAlignment = Enum.TextXAlignment.Left
+		optBtn.ZIndex = 15
+		local obc = Instance.new("UICorner")
+		obc.CornerRadius = UDim.new(0, 4)
+		obc.Parent = optBtn
+		itemButtons[optName] = optBtn
+		optBtn.MouseButton1Click:Connect(function()
+			targetStateTable[optName] = not targetStateTable[optName]
+			local activeNow = targetStateTable[optName]
+			optBtn.BackgroundColor3 = activeNow and Color3.fromRGB(35, 48, 78) or Color3.fromRGB(22, 29, 48)
+			optBtn.Text = " " .. optName .. (activeNow and " [✓]" or " [ ]")
+			UpdateSummary()
+			SaveConfig()
+		end)
+	end
+	UpdateSummary()
+	local isOpen = false
+	header.MouseButton1Click:Connect(function()
+		isOpen = not isOpen
+		container:TweenSize(isOpen and UDim2.new(1, -5, 0, 42 + ((#optionsTable + 1) * 32)) or UDim2.new(1, -5, 0, 36), Enum.EasingDirection.Out, Enum.EasingStyle.Quart, 0.2, true)
+	end)
+end
+
+----------------------------------------------------
+-- 2. FAVORITE PAGE
+----------------------------------------------------
+local FavoritePage = pages["⭐ Favorite"]
+
+local TitleFav = Instance.new("TextLabel")
+TitleFav.Parent = FavoritePage
+TitleFav.Size = UDim2.new(1, -5, 0, 25)
+TitleFav.BackgroundTransparency = 1
+TitleFav.Text = "⭐ AUTO FAVORITE FILTER (ACARA / EVENT ONLY)"
+TitleFav.TextColor3 = Color3.fromRGB(80, 150, 255)
+TitleFav.Font = Enum.Font.GothamBold
+TitleFav.TextSize = 12
+TitleFav.ZIndex = 13
+
+AddToggle(FavoritePage, "AUTO FAVORITE", function(v) getgenv().AutoFavoriteRunning = v end)
+
+AddToggle(FavoritePage, "🎪 Hanya Favorit Ikan Acara Ini Saja", function(v)
+	getgenv().TyoConfig.FavEventFishOnly = v
+	SaveConfig()
+end, getgenv().TyoConfig.FavEventFishOnly)
+
+local rarityList = {"Common", "UnCommon", "Rare", "Epic", "Legendary", "Mythical", "Secret", "Forgotten", "Aether"}
+local mutationList = {
+	"Galaxy", "Corrupt", "Gemstone", "Ghost", "Lightning", "Fairy Dust",
+	"Gold", "Midnight", "Radioactive", "Stone", "Holographic", "Albino", "Sandy", "Cosmic",
+	"Elemental", "Festive", "8-Bit", "Bloodmoon", "Abyssal", "Strawberry", "Void", "Cupid"
+}
+
+CreateMultiSelectDropdown(FavoritePage, "Fav Filter Rarity", rarityList, getgenv().FavRarities)
+CreateMultiSelectDropdown(FavoritePage, "Fav Filter Mutasi", mutationList, getgenv().FavMutations)
+
+local TitleUnfav = Instance.new("TextLabel")
+TitleUnfav.Parent = FavoritePage
+TitleUnfav.Size = UDim2.new(1, -5, 0, 25)
+TitleUnfav.BackgroundTransparency = 1
+TitleUnfav.Text = "🗑️ UNFAVORITE FILTER SETTINGS"
+TitleUnfav.TextColor3 = Color3.fromRGB(255, 100, 100)
+TitleUnfav.Font = Enum.Font.GothamBold
+TitleUnfav.TextSize = 12
+TitleUnfav.ZIndex = 13
+
+CreateMultiSelectDropdown(FavoritePage, "Unfav Filter Rarity", rarityList, getgenv().UnfavRarities)
+CreateMultiSelectDropdown(FavoritePage, "Unfav Filter Mutasi", mutationList, getgenv().UnfavMutations)
+
+local UnfavFilterBtn = Instance.new("TextButton")
+UnfavFilterBtn.Parent = FavoritePage
+UnfavFilterBtn.Size = UDim2.new(1, -5, 0, 34)
+UnfavFilterBtn.BackgroundColor3 = Color3.fromRGB(200, 100, 30)
+UnfavFilterBtn.Text = "🎯 UNFAVORITE BY FILTER"
+UnfavFilterBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+UnfavFilterBtn.Font = Enum.Font.GothamBold
+UnfavFilterBtn.TextSize = 11
+UnfavFilterBtn.ZIndex = 13
+local ufc = Instance.new("UICorner")
+ufc.CornerRadius = UDim.new(0, 6)
+ufc.Parent = UnfavFilterBtn
+UnfavFilterBtn.MouseButton1Click:Connect(function() UnfavoriteByFilter() end)
+
+local UnfavBtn = Instance.new("TextButton")
+UnfavBtn.Parent = FavoritePage
+UnfavBtn.Size = UDim2.new(1, -5, 0, 34)
+UnfavBtn.BackgroundColor3 = Color3.fromRGB(220, 70, 70)
+UnfavBtn.Text = "🚨 UNFAVORITE ALL FISH"
+UnfavBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+UnfavBtn.Font = Enum.Font.GothamBold
+UnfavBtn.TextSize = 11
+UnfavBtn.ZIndex = 13
+local uac = Instance.new("UICorner")
+uac.CornerRadius = UDim.new(0, 6)
+uac.Parent = UnfavBtn
+UnfavBtn.MouseButton1Click:Connect(function() UnfavoriteAllFish() end)
+
+----------------------------------------------------
+-- 3. AUTO TRADE PAGE
 ----------------------------------------------------
 local TradePage = pages["🤝 Auto Trade"]
 
@@ -1727,8 +2180,27 @@ AddToggle(TradePage, "Auto Add All Ikan ke Trade (Auto On)", function(v)
 	SaveConfig()
 end, getgenv().TyoConfig.AutoAddAllFishTrade)
 
+AddToggle(TradePage, "✨ Auto Add All Coin & Mutiara ke Trade", function(v)
+	getgenv().TyoConfig.AutoAddCoinAndPearlTrade = v
+	SaveConfig()
+end, getgenv().TyoConfig.AutoAddCoinAndPearlTrade)
+
+local AddAllTradeBtn = Instance.new("TextButton")
+AddAllTradeBtn.Parent = TradePage
+AddAllTradeBtn.Size = UDim2.new(1, -5, 0, 34)
+AddAllTradeBtn.BackgroundColor3 = Color3.fromRGB(80, 150, 255)
+AddAllTradeBtn.Text = "📦 Manual Add All Coin & Mutiara ke Trade"
+AddAllTradeBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+AddAllTradeBtn.Font = Enum.Font.GothamBold
+AddAllTradeBtn.TextSize = 11
+AddAllTradeBtn.ZIndex = 13
+local aatc = Instance.new("UICorner")
+aatc.CornerRadius = UDim.new(0, 6)
+aatc.Parent = AddAllTradeBtn
+AddAllTradeBtn.MouseButton1Click:Connect(function() AutoAddCoinAndPearlToTrade(true) end)
+
 ----------------------------------------------------
--- 3. GALATAMA PAGE
+-- 4. GALATAMA PAGE
 ----------------------------------------------------
 local GalatamaPage = pages["Galatama"]
 
@@ -1822,7 +2294,7 @@ task.spawn(function()
 end)
 
 ----------------------------------------------------
--- 4. TELEPORT SHOP PAGE
+-- 5. TELEPORT SHOP PAGE
 ----------------------------------------------------
 local TeleportShopPage = pages["Teleport Shop"]
 
@@ -1862,7 +2334,7 @@ AddShopTeleportBtn(TeleportShopPage, "Title Shop", CFrame.new(-7065.5, 1310.7, -
 AddShopTeleportBtn(TeleportShopPage, "Toko Mutiara", CFrame.new(381.3, 444.8, -8790.7))
 
 ----------------------------------------------------
--- 5. SUMMIT PAGE (FIXED LOOP & CACHE)
+-- 6. SUMMIT PAGE
 ----------------------------------------------------
 local SummitPage = pages["Summit"]
 
@@ -1923,47 +2395,16 @@ local SummitPoints = {
 	{"Cp20", CFrame.new(-6746.04248, 1108.37537, -10794.8271, -0.993840754, 0.0067165764, -0.11061395, -6.0127392e-10, 0.998161554, 0.060609255, 0.110817678, 0.0602359474, -0.992013633)}
 }
 
-local CachedCheckpointParts = {}
-
-local function FindCheckpointPart(cpNumber)
-	local cached = CachedCheckpointParts[cpNumber]
-	if cached and cached.Parent then
-		return cached
-	end
-
-	local targetNames = {
-		["checkpoint " .. tostring(cpNumber)] = true,
-		["cp" .. tostring(cpNumber)] = true,
-		[tostring(cpNumber)] = true
-	}
-
-	for _, obj in ipairs(workspace:GetDescendants()) do
-		if obj:IsA("BasePart") and targetNames[string.lower(obj.Name)] then
-			CachedCheckpointParts[cpNumber] = obj
-			return obj
-		end
-	end
-	return nil
-end
-
 local function SetPlatformStand(state)
 	pcall(function()
 		local hum = LocalPlayer.Character and LocalPlayer.Character:FindFirstChildOfClass("Humanoid")
-		if hum then
-			hum.PlatformStand = state
-			if not state then
-				hum:ChangeState(Enum.HumanoidStateType.GettingUp)
-			end
-		end
+		if hum then hum.PlatformStand = state end
 	end)
 end
 
-local function ForceTeleportCFrame(targetCF, retries, loopId)
+local function ForceTeleportCFrame(targetCF, retries)
 	retries = retries or 4
 	for _ = 1, retries do
-		if loopId and (not getgenv().AutoSummitRunning or getgenv().SummitLoopId ~= loopId) then
-			return false
-		end
 		local char = LocalPlayer.Character
 		local hrp = char and char:FindFirstChild("HumanoidRootPart")
 		if hrp and hrp.Parent then
@@ -1974,7 +2415,7 @@ local function ForceTeleportCFrame(targetCF, retries, loopId)
 				hrp.CFrame = targetCF
 			end)
 			task.wait(0.05)
-			if hrp.Parent and (hrp.Position - targetCF.Position).Magnitude < 15 then
+			if hrp.Parent and (hrp.Position - targetCF.Position).Magnitude < 12 then
 				return true
 			end
 		else
@@ -1984,123 +2425,13 @@ local function ForceTeleportCFrame(targetCF, retries, loopId)
 	return false
 end
 
-local function RunSummitLoop(myLoopId)
-	task.spawn(function()
-		while getgenv().AutoSummitRunning and getgenv().SummitLoopId == myLoopId do
-			local completedOneSummit = false
-
-			pcall(function()
-				local character = LocalPlayer.Character
-				local humanoid = character and character:FindFirstChildOfClass("Humanoid")
-				local hrp = character and character:FindFirstChild("HumanoidRootPart")
-
-				if not character or not humanoid or not hrp or humanoid.Health <= 0 then
-					task.wait(0.5)
-					return
-				end
-
-				SetPlatformStand(true)
-				local midHeight = tonumber(getgenv().SummitHeight) or 6
-				local cpHeight = tonumber(getgenv().SummitCpHeight) or 1.5
-				local stepDelay = tonumber(getgenv().SummitDelay) or 0.45
-
-				for _, point in ipairs(SummitPoints) do
-					if not getgenv().AutoSummitRunning or getgenv().SummitLoopId ~= myLoopId then
-						return
-					end
-
-					character = LocalPlayer.Character
-					hrp = character and character:FindFirstChild("HumanoidRootPart")
-					humanoid = character and character:FindFirstChildOfClass("Humanoid")
-					if not hrp or not humanoid or humanoid.Health <= 0 then
-						return
-					end
-
-					local name = point[1]
-					local cpIndex = tonumber(string.match(name, "^Cp(%d+)$"))
-					local height = cpIndex and cpHeight or midHeight
-
-					pcall(function()
-						hrp.Anchored = false
-						hrp.AssemblyLinearVelocity = Vector3.zero
-						hrp.AssemblyAngularVelocity = Vector3.zero
-						hrp.CFrame = point[2] + Vector3.new(0, height, 0)
-					end)
-
-					if cpIndex then
-						local part = FindCheckpointPart(cpIndex)
-						if part then
-							pcall(function()
-								hrp.CFrame = part.CFrame + Vector3.new(0, 1, 0)
-								hrp.AssemblyLinearVelocity = Vector3.zero
-								if firetouchinterest then
-									firetouchinterest(hrp, part, 0)
-									task.wait(0.02)
-									firetouchinterest(hrp, part, 1)
-								end
-							end)
-						end
-
-						if getgenv().SummitUseRemote then
-							pcall(function()
-								local cpRemote = ReplicatedStorage:FindFirstChild("Remote")
-									and ReplicatedStorage.Remote:FindFirstChild("Checkpoint")
-									and ReplicatedStorage.Remote.Checkpoint:FindFirstChild("TpToCheckpoint")
-								if cpRemote then
-									cpRemote:FireServer(cpIndex)
-								end
-							end)
-						end
-
-						task.wait(stepDelay)
-					else
-						task.wait(0.06)
-					end
-				end
-
-				completedOneSummit = true
-			end)
-
-			if completedOneSummit and getgenv().AutoSummitRunning and getgenv().SummitLoopId == myLoopId then
-				SetPlatformStand(false)
-
-				ForceTeleportCFrame(CFrame.new(-6767.1, 1310.2 + 3, -10083.6), 5, myLoopId)
-				task.wait(1.0)
-
-				if getgenv().AutoSummitRunning and getgenv().SummitLoopId == myLoopId then
-					ForceTeleportCFrame(CFrame.new(-6830.55, 1311.0 + 1.5, -9846.85), 5, myLoopId)
-					task.wait(0.8)
-				end
-			end
-
-			task.wait(0.25)
-		end
-
-		if getgenv().SummitLoopId == myLoopId then
-			SetPlatformStand(false)
-			pcall(function()
-				local hrp = LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("HumanoidRootPart")
-				if hrp then
-					hrp.Anchored = false
-					hrp.AssemblyLinearVelocity = Vector3.zero
-					hrp.AssemblyAngularVelocity = Vector3.zero
-				end
-			end)
-		end
-	end)
-end
-
 AddToggle(SummitPage, "Auto Summit Loop (Fast TP)", function(v)
 	getgenv().AutoSummitRunning = v
-	getgenv().SummitLoopId = getgenv().SummitLoopId + 1
-	if v then
-		RunSummitLoop(getgenv().SummitLoopId)
-	else
+	if not v then
 		SetPlatformStand(false)
 		pcall(function()
 			local hrp = LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("HumanoidRootPart")
 			if hrp then
-				hrp.Anchored = false
 				hrp.AssemblyLinearVelocity = Vector3.zero
 				hrp.AssemblyAngularVelocity = Vector3.zero
 			end
@@ -2135,8 +2466,136 @@ AddSummitBox("Tinggi di titik Cp (Cth: 1.5)", 1.5, function(n) getgenv().SummitC
 AddToggle(SummitPage, "Pakai Remote Checkpoint (opsional)", function(v) getgenv().SummitUseRemote = v end)
 AddSummitBox("Jeda Cepat di tiap Cp (detik, Cth: 0.45)", 0.45, function(n) getgenv().SummitDelay = math.max(n, 0.1) end)
 
+local function TouchCheckpointFast(cpNumber, approxCF)
+	local part
+	local waited = 0
+
+	pcall(function()
+		LocalPlayer:RequestStreamAroundAsync(approxCF.Position, 10)
+	end)
+
+	while getgenv().AutoSummitRunning and waited < 1.5 do
+		for _, obj in ipairs(workspace:GetDescendants()) do
+			if obj:IsA("BasePart") then
+				local nameLower = string.lower(obj.Name)
+				if nameLower == "checkpoint " .. tostring(cpNumber) or nameLower == "cp" .. tostring(cpNumber) or nameLower == tostring(cpNumber) then
+					part = obj
+					break
+				end
+			end
+		end
+		if part then break end
+		task.wait(0.05)
+		waited = waited + 0.05
+	end
+
+	local hrp = LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("HumanoidRootPart")
+	if not hrp or not getgenv().AutoSummitRunning then return end
+
+	if part then
+		hrp.CFrame = part.CFrame + Vector3.new(0, 1, 0)
+		hrp.AssemblyLinearVelocity = Vector3.zero
+
+		if firetouchinterest then
+			pcall(function()
+				firetouchinterest(hrp, part, 0)
+				task.wait(0.02)
+				firetouchinterest(hrp, part, 1)
+			end)
+		end
+	else
+		hrp.CFrame = approxCF
+	end
+end
+
+task.spawn(function()
+	while true do
+		if getgenv().AutoSummitRunning then
+			local finishedAllCheckpoints = false
+
+			pcall(function()
+				local character = LocalPlayer.Character
+				local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+				local hrp = character and character:FindFirstChild("HumanoidRootPart")
+
+				if not character or not humanoid or not hrp or humanoid.Health <= 0 then
+					return
+				end
+
+				SetPlatformStand(true)
+				local midHeight = tonumber(getgenv().SummitHeight) or 6
+				local cpHeight = tonumber(getgenv().SummitCpHeight) or 1.5
+
+				for _, point in ipairs(SummitPoints) do
+					if not getgenv().AutoSummitRunning then return end
+
+					character = LocalPlayer.Character
+					hrp = character and character:FindFirstChild("HumanoidRootPart")
+					humanoid = character and character:FindFirstChildOfClass("Humanoid")
+					if not hrp or not humanoid or humanoid.Health <= 0 then return end
+
+					local name = point[1]
+					local cpIndex = string.match(name, "^Cp(%d+)$")
+					local height = cpIndex and cpHeight or midHeight
+
+					hrp.AssemblyLinearVelocity = Vector3.zero
+					hrp.AssemblyAngularVelocity = Vector3.zero
+					hrp.CFrame = point[2] + Vector3.new(0, height, 0)
+
+					if not getgenv().AutoSummitRunning then return end
+
+					if cpIndex then
+						TouchCheckpointFast(tonumber(cpIndex), point[2])
+						task.wait(tonumber(getgenv().SummitDelay) or 0.45)
+
+						if getgenv().SummitUseRemote then
+							pcall(function()
+								local cpRemote = ReplicatedStorage:FindFirstChild("Remote")
+									and ReplicatedStorage.Remote:FindFirstChild("Checkpoint")
+									and ReplicatedStorage.Remote.Checkpoint:FindFirstChild("TpToCheckpoint")
+								if cpRemote then
+									cpRemote:FireServer(tonumber(cpIndex))
+								end
+							end)
+						end
+					else
+						task.wait(0.08)
+					end
+				end
+
+				finishedAllCheckpoints = true
+			end)
+
+			if finishedAllCheckpoints and getgenv().AutoSummitRunning then
+				SetPlatformStand(false)
+
+				-- 1. TP ke titik summit setelah Cp20 (-6767.1, 1310.2, -10083.6) & tunggu summit selesai di titik ini
+				pcall(function()
+					LocalPlayer:RequestStreamAroundAsync(Vector3.new(-6767.1, 1310.2, -10083.6), 10)
+				end)
+				ForceTeleportCFrame(CFrame.new(-6767.1, 1310.2 + 3, -10083.6), 5)
+				task.wait(1.0)
+
+				-- 2. Setelah summit di titik tersebut, baru TP ke portal merah (-6830.55, 1311.0, -9846.85)
+				if getgenv().AutoSummitRunning then
+					pcall(function()
+						LocalPlayer:RequestStreamAroundAsync(Vector3.new(-6830.55, 1311.0, -9846.85), 10)
+					end)
+					ForceTeleportCFrame(CFrame.new(-6830.55, 1311.0 + 1.5, -9846.85), 5)
+					task.wait(0.8)
+				end
+			end
+
+			task.wait(0.5)
+		else
+			SetPlatformStand(false)
+			task.wait(0.4)
+		end
+	end
+end)
+
 ----------------------------------------------------
--- 6. PLAYER PAGE
+-- 7. PLAYER PAGE
 ----------------------------------------------------
 local PlayerPage = pages["Player"]
 
@@ -2263,7 +2722,7 @@ AddToggle(PlayerPage, "Anti-AFK", function(v)
 end, true)
 
 ----------------------------------------------------
--- 7. TELEPORT PLAYER PAGE
+-- 8. TELEPORT PLAYER PAGE
 ----------------------------------------------------
 local PlayerTpPage = pages["Teleport Player"]
 
@@ -2408,7 +2867,7 @@ Players.PlayerAdded:Connect(ScanAndDisplayPlayers)
 Players.PlayerRemoving:Connect(ScanAndDisplayPlayers)
 
 ----------------------------------------------------
--- 8. SETTINGS & PERFORMANCE PAGE
+-- 9. SETTINGS & PERFORMANCE PAGE
 ----------------------------------------------------
 local SettingsPage = pages["Settings"]
 
