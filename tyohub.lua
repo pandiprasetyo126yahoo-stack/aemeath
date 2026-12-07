@@ -5,7 +5,6 @@
 --          then TP to red portal (-6830.55, 1311.0, -9846.85)
 --          + AUTO SCALE UI SESUAI UKURAN LAYAR / SPLIT SCREEN
 --          + SPOT MANCING DANAU UPDATED (-9545.5, 873.5, -10379.8)
---          + AUTO FAVORITE REMOVED & COIN/PEARL TRADE ENHANCED
 -- ==============================================================================
 if not game:IsLoaded() then
 	game.Loaded:Wait()
@@ -57,8 +56,33 @@ getgenv().TyoConfig = {
 	AutoLoadEnabled = true,
 	AutoAddAllFishTrade = false,
 	AutoAddCoinAndPearlTrade = false,
+	FavEventFishOnly = false,
 	ShowCoordUnderTitle = false,
 
+	FavRarities = {
+		["Common"] = false, ["UnCommon"] = false, ["Rare"] = false, ["Epic"] = false,
+		["Legendary"] = true, ["Mythical"] = true, ["Secret"] = true, ["Forgotten"] = true, ["Aether"] = true
+	},
+	FavMutations = {
+		["Galaxy"] = false, ["Corrupt"] = false, ["Gemstone"] = false, ["Ghost"] = false,
+		["Lightning"] = false, ["Fairy Dust"] = true, ["Gold"] = false, ["Midnight"] = false,
+		["Radioactive"] = false, ["Stone"] = false, ["Holographic"] = false, ["Albino"] = false,
+		["Sandy"] = false, ["Cosmic"] = false, ["Normal"] = false, ["Elemental"] = false,
+		["Festive"] = false, ["8-Bit"] = false, ["Bloodmoon"] = false, ["Abyssal"] = false,
+		["Strawberry"] = false, ["Void"] = false, ["Cupid"] = false
+	},
+	UnfavRarities = {
+		["Common"] = false, ["UnCommon"] = false, ["Rare"] = false, ["Epic"] = false,
+		["Legendary"] = false, ["Mythical"] = false, ["Secret"] = false, ["Forgotten"] = false
+	},
+	UnfavMutations = {
+		["Galaxy"] = false, ["Corrupt"] = false, ["Gemstone"] = false, ["Ghost"] = false,
+		["Lightning"] = false, ["Fairy Dust"] = true, ["Gold"] = false, ["Midnight"] = false,
+		["Radioactive"] = false, ["Stone"] = false, ["Holographic"] = false, ["Albino"] = false,
+		["Sandy"] = false, ["Cosmic"] = false, ["Normal"] = false, ["Elemental"] = false,
+		["Festive"] = false, ["8-Bit"] = false, ["Bloodmoon"] = false, ["Abyssal"] = false,
+		["Strawberry"] = false, ["Void"] = false, ["Cupid"] = false
+	},
 	SpotLoopConfig = {
 		["Spot Mancing Jembatan"] = { Enabled = false, Timer = "10" },
 		["Spot Mancing Core"] = { Enabled = false, Timer = "10" },
@@ -66,7 +90,12 @@ getgenv().TyoConfig = {
 		["Spot Mancing Danau"] = { Enabled = false, Timer = "10" }
 	}
 }
+getgenv().TyoConfig.UnfavMutations["Fairy Dust"] = false
 
+getgenv().FavRarities = getgenv().TyoConfig.FavRarities
+getgenv().FavMutations = getgenv().TyoConfig.FavMutations
+getgenv().UnfavRarities = getgenv().TyoConfig.UnfavRarities
+getgenv().UnfavMutations = getgenv().TyoConfig.UnfavMutations
 getgenv().SpotLoopConfig = getgenv().TyoConfig.SpotLoopConfig
 
 local function EnsureSpotLoopDefaults()
@@ -102,6 +131,10 @@ local function LoadConfig()
 						getgenv().TyoConfig[k] = v
 					end
 				end
+				getgenv().FavRarities = getgenv().TyoConfig.FavRarities
+				getgenv().FavMutations = getgenv().TyoConfig.FavMutations
+				getgenv().UnfavRarities = getgenv().TyoConfig.UnfavRarities
+				getgenv().UnfavMutations = getgenv().TyoConfig.UnfavMutations
 				getgenv().SpotLoopConfig = getgenv().TyoConfig.SpotLoopConfig
 				EnsureSpotLoopDefaults()
 
@@ -142,7 +175,12 @@ local function ResetConfig()
 			AutoLoadEnabled = true,
 			AutoAddAllFishTrade = false,
 			AutoAddCoinAndPearlTrade = false,
+			FavEventFishOnly = false,
 			ShowCoordUnderTitle = false,
+			FavRarities = { ["Common"] = false, ["UnCommon"] = false, ["Rare"] = false, ["Epic"] = false, ["Legendary"] = true, ["Mythical"] = true, ["Secret"] = true, ["Forgotten"] = true, ["Aether"] = true },
+			FavMutations = { ["Galaxy"] = false, ["Corrupt"] = false, ["Gemstone"] = false, ["Ghost"] = false, ["Lightning"] = false, ["Fairy Dust"] = true, ["Gold"] = false, ["Midnight"] = false, ["Radioactive"] = false, ["Stone"] = false, ["Holographic"] = false, ["Albino"] = false, ["Sandy"] = false, ["Cosmic"] = false, ["Normal"] = false, ["Elemental"] = false, ["Festive"] = false, ["8-Bit"] = false, ["Bloodmoon"] = false, ["Abyssal"] = false, ["Strawberry"] = false, ["Void"] = false, ["Cupid"] = false },
+			UnfavRarities = { ["Common"] = false, ["UnCommon"] = false, ["Rare"] = false, ["Epic"] = false, ["Legendary"] = false, ["Mythical"] = false, ["Secret"] = false, ["Forgotten"] = false },
+			UnfavMutations = { ["Galaxy"] = false, ["Corrupt"] = false, ["Gemstone"] = false, ["Ghost"] = false, ["Lightning"] = false, ["Fairy Dust"] = false, ["Gold"] = false, ["Midnight"] = false, ["Radioactive"] = false, ["Stone"] = false, ["Holographic"] = false, ["Albino"] = false, ["Sandy"] = false, ["Cosmic"] = false, ["Normal"] = false, ["Elemental"] = false, ["Festive"] = false, ["8-Bit"] = false, ["Bloodmoon"] = false, ["Abyssal"] = false, ["Strawberry"] = false, ["Void"] = false, ["Cupid"] = false },
 			SpotLoopConfig = {
 				["Spot Mancing Jembatan"] = { Enabled = false, Timer = "10" },
 				["Spot Mancing Core"] = { Enabled = false, Timer = "10" },
@@ -150,6 +188,10 @@ local function ResetConfig()
 				["Spot Mancing Danau"] = { Enabled = false, Timer = "10" }
 			}
 		}
+		getgenv().FavRarities = getgenv().TyoConfig.FavRarities
+		getgenv().FavMutations = getgenv().TyoConfig.FavMutations
+		getgenv().UnfavRarities = getgenv().TyoConfig.UnfavRarities
+		getgenv().UnfavMutations = getgenv().TyoConfig.UnfavMutations
 		getgenv().SpotLoopConfig = getgenv().TyoConfig.SpotLoopConfig
 		getgenv().SelectedFishingSpot = "Spot Mancing Jembatan"
 		if delfile and isfile and isfile(CONFIG_FILE) then
@@ -434,6 +476,7 @@ getgenv().AutoGalatamaRunning = true
 getgenv().AutoSummitRunning = false
 getgenv().AutoDetectCoreEvent = false
 getgenv().LoopSpotEnabled = false
+getgenv().AutoFavoriteRunning = false
 getgenv().HighJumpRunning = false
 getgenv().JumpPowerValue = 100
 
@@ -619,6 +662,47 @@ local function TriggerSellToNpc()
 	end)
 end
 
+------------------------------------------------------------------
+-- AUTO FAVORITE (KHUSUS IKAN ACARA / EVENT SUPPORT)
+------------------------------------------------------------------
+local EventFishNames = {
+	["talon serpent"] = true,
+	["emerald winter whale"] = true,
+	["strawberry choc megalodon"] = true,
+	["gran"] = true,
+	["glacial serpent"] = true,
+	["pelagon"] = true,
+	["leviathan"] = true,
+	["love nessie"] = true,
+	["dark megalodon"] = true,
+	["machodon"] = true,
+	["enchanted angelfish"] = true,
+	["cosmic starlight scampi"] = true
+}
+
+local function IsEventFish(fish)
+	local nameLower = string.lower(tostring(fish.Name or ""))
+	local tagLower = string.lower(tostring(fish.EventTag or fish.Category or fish.Pool or ""))
+
+	if EventFishNames[nameLower] then
+		return true
+	end
+	if string.find(nameLower, "acara") or string.find(nameLower, "event") then
+		return true
+	end
+	if string.find(tagLower, "acara") or string.find(tagLower, "event") or string.find(tagLower, "hadiah") then
+		return true
+	end
+	return false
+end
+
+local function GetInventoryRemote()
+	local repStorage = game:GetService("ReplicatedStorage")
+	return repStorage:FindFirstChild("Remote")
+		and repStorage.Remote:FindFirstChild("Mancing")
+		and repStorage.Remote.Mancing:FindFirstChild("TandaiFavorit")
+end
+
 local function GetServerFishData()
 	local fishDataList = {}
 	pcall(function()
@@ -651,8 +735,87 @@ local function GetServerFishData()
 	return fishDataList
 end
 
+local function ProcessAutoFavorite()
+	pcall(function()
+		local tandaiRemote = GetInventoryRemote()
+		if not tandaiRemote then return end
+		local serverData = GetServerFishData()
+		local eventOnly = getgenv().TyoConfig.FavEventFishOnly == true
+
+		for _, fish in ipairs(serverData) do
+			if not getgenv().AutoFavoriteRunning then break end
+			local shouldFav = false
+
+			if eventOnly then
+				shouldFav = IsEventFish(fish)
+			else
+				local fishRarityLower = string.lower(fish.Rarity)
+				local fishMutationLower = string.lower(fish.Mutation)
+
+				for rName, active in pairs(getgenv().FavRarities) do
+					if active and string.lower(rName) == fishRarityLower then shouldFav = true end
+				end
+				for mName, active in pairs(getgenv().FavMutations) do
+					if active and string.find(fishMutationLower, string.lower(mName)) then shouldFav = true end
+				end
+			end
+
+			if shouldFav and not fish.IsFavorited then
+				tandaiRemote:FireServer(fish.UUID, true)
+				task.wait(0.12)
+			end
+		end
+	end)
+end
+
+task.spawn(function()
+	while true do
+		if getgenv().AutoFavoriteRunning then ProcessAutoFavorite() end
+		task.wait(2.5)
+	end
+end)
+
+local function UnfavoriteAllFish()
+	task.spawn(function()
+		pcall(function()
+			local tandaiRemote = GetInventoryRemote()
+			if not tandaiRemote then return end
+			local serverData = GetServerFishData()
+			for _, fish in ipairs(serverData) do
+				tandaiRemote:FireServer(fish.UUID, false)
+				task.wait(0.08)
+			end
+		end)
+	end)
+end
+
+local function UnfavoriteByFilter()
+	task.spawn(function()
+		pcall(function()
+			local tandaiRemote = GetInventoryRemote()
+			if not tandaiRemote then return end
+			local serverData = GetServerFishData()
+			for _, fish in ipairs(serverData) do
+				local shouldUnfav = false
+				local fishRarityLower = string.lower(fish.Rarity)
+				local fishMutationLower = string.lower(fish.Mutation)
+				for rName, active in pairs(getgenv().UnfavRarities) do
+					if active and string.lower(rName) == fishRarityLower then shouldUnfav = true end
+				end
+				for mName, active in pairs(getgenv().UnfavMutations) do
+					if active and string.find(fishMutationLower, string.lower(mName)) then shouldUnfav = true end
+				end
+				if shouldUnfav and fish.IsFavorited then
+					tandaiRemote:FireServer(fish.UUID, false)
+					task.wait(0.08)
+				end
+			end
+		end)
+	end)
+end
+
 ------------------------------------------------------------------
--- TRADE UTILITIES & AUTO ADD ALL COIN / MUTIARA (ENHANCED)
+-- TRADE UTILITIES & AUTO ADD ALL COIN / MUTIARA (FIXED)
 ------------------------------------------------------------------
 local function GetTradeRemote(actionName)
 	local res = nil
@@ -681,16 +844,15 @@ end
 local function FireTradeAdd(remote, payload, amountVal)
 	if not remote or payload == nil then return end
 	pcall(function()
-		local qtyNum = tonumber(amountVal)
 		if remote:IsA("RemoteEvent") then
-			if qtyNum and qtyNum > 0 then
-				remote:FireServer(payload, qtyNum)
+			if amountVal and tonumber(amountVal) and tonumber(amountVal) > 0 then
+				remote:FireServer(payload, tonumber(amountVal))
 			else
 				remote:FireServer(payload)
 			end
 		elseif remote:IsA("RemoteFunction") then
-			if qtyNum and qtyNum > 0 then
-				remote:InvokeServer(payload, qtyNum)
+			if amountVal and tonumber(amountVal) and tonumber(amountVal) > 0 then
+				remote:InvokeServer(payload, tonumber(amountVal))
 			else
 				remote:InvokeServer(payload)
 			end
@@ -751,7 +913,7 @@ local function AutoAddCoinAndPearlToTrade(forceNow)
 		if not itemRemote and not coinRemote and not pearlRemote then return end
 
 		local now = tick()
-		local cooldown = forceNow and 0.35 or 2.0
+		local cooldown = forceNow and 0.5 or 3.5
 
 		local function CanSend(key)
 			if not key or key == "" then return false end
@@ -763,11 +925,7 @@ local function AutoAddCoinAndPearlToTrade(forceNow)
 			return true
 		end
 
-		local containers = {
-			LocalPlayer:FindFirstChild("Backpack"),
-			LocalPlayer.Character,
-			LocalPlayer:FindFirstChild("leaderstats")
-		}
+		local containers = {LocalPlayer:FindFirstChild("Backpack"), LocalPlayer.Character}
 		for _, container in ipairs(containers) do
 			if container then
 				for _, item in ipairs(container:GetDescendants()) do
@@ -775,12 +933,10 @@ local function AutoAddCoinAndPearlToTrade(forceNow)
 						local nameLower = string.lower(item.Name)
 						local isCoin = string.find(nameLower, "coin") or string.find(nameLower, "koin")
 						local targetRemote = isCoin and (coinRemote or itemRemote) or (pearlRemote or itemRemote)
-						local qty = item:GetAttribute("Count") or item:GetAttribute("Amount") or item:GetAttribute("Jumlah")
-							or (item:IsA("ValueBase") and item.Value or nil)
-						local payload = item:IsA("ValueBase") and item.Name or item
-						local key = "inst_" .. tostring(item:GetDebugId()) .. "_" .. tostring(qty or "")
+						local key = "inst_" .. tostring(item:GetDebugId())
 						if targetRemote and CanSend(key) then
-							FireTradeAdd(targetRemote, payload, qty)
+							local qty = item:GetAttribute("Count") or item:GetAttribute("Amount") or item:GetAttribute("Jumlah")
+							FireTradeAdd(targetRemote, item, qty)
 							task.wait(0.05)
 						end
 					end
@@ -838,7 +994,7 @@ task.spawn(function()
 				AutoAddAllFishToTrade()
 			end
 
-			if getgenv().TyoConfig.AutoAddCoinAndPearlTrade or getgenv().TyoConfig.AutoAddAllFishTrade then
+			if getgenv().TyoConfig.AutoAddCoinAndPearlTrade then
 				AutoAddCoinAndPearlToTrade(false)
 			end
 		end)
@@ -1209,7 +1365,7 @@ local function MakePage()
 	return f
 end
 
-local tabList = {"Fishing & Sell", "🤝 Auto Trade", "Galatama", "Teleport Shop", "Summit", "Player", "Teleport Player", "Settings"}
+local tabList = {"Fishing & Sell", "⭐ Favorite", "🤝 Auto Trade", "Galatama", "Teleport Shop", "Summit", "Player", "Teleport Player", "Settings"}
 
 for _, name in ipairs(tabList) do
 	local btn = CreateNavButton(name)
@@ -1723,7 +1879,190 @@ task.spawn(function()
 end)
 
 ----------------------------------------------------
--- 2. AUTO TRADE PAGE
+-- DROPDOWN BUILDER
+----------------------------------------------------
+local function CreateMultiSelectDropdown(parent, titleText, optionsTable, targetStateTable)
+	local container = Instance.new("Frame")
+	container.Parent = parent
+	container.Size = UDim2.new(1, -5, 0, 36)
+	container.BackgroundColor3 = Color3.fromRGB(18, 24, 38)
+	container.BackgroundTransparency = 0.2
+	container.ClipsDescendants = true
+	container.ZIndex = 13
+	local cc = Instance.new("UICorner")
+	cc.CornerRadius = UDim.new(0, 6)
+	cc.Parent = container
+	local header = Instance.new("TextButton")
+	header.Parent = container
+	header.Size = UDim2.new(1, 0, 0, 36)
+	header.BackgroundTransparency = 1
+	header.Text = " " .. titleText
+	header.TextColor3 = Color3.fromRGB(210, 225, 240)
+	header.Font = Enum.Font.GothamMedium
+	header.TextSize = 11
+	header.TextXAlignment = Enum.TextXAlignment.Left
+	header.ZIndex = 14
+	local countLabel = Instance.new("TextLabel")
+	countLabel.Parent = header
+	countLabel.Size = UDim2.new(0, 120, 1, 0)
+	countLabel.Position = UDim2.new(1, -130, 0, 0)
+	countLabel.BackgroundTransparency = 1
+	countLabel.TextColor3 = Color3.fromRGB(80, 150, 255)
+	countLabel.Font = Enum.Font.GothamBold
+	countLabel.TextSize = 11
+	countLabel.TextXAlignment = Enum.TextXAlignment.Right
+	countLabel.ZIndex = 15
+	local optionsHolder = Instance.new("Frame")
+	optionsHolder.Parent = container
+	optionsHolder.Position = UDim2.new(0, 5, 0, 36)
+	optionsHolder.Size = UDim2.new(1, -10, 0, 0)
+	optionsHolder.BackgroundTransparency = 1
+	optionsHolder.ZIndex = 14
+	local listLayout = Instance.new("UIListLayout")
+	listLayout.Parent = optionsHolder
+	listLayout.SortOrder = Enum.SortOrder.LayoutOrder
+	listLayout.Padding = UDim.new(0, 4)
+	local itemButtons = {}
+	local function UpdateSummary()
+		local selectedCount = 0
+		for _, active in pairs(targetStateTable) do if active then selectedCount = selectedCount + 1 end end
+		if selectedCount == 0 then countLabel.Text = "None 🔽"
+		elseif selectedCount == #optionsTable then countLabel.Text = "All (" .. selectedCount .. ") 🔽"
+		else countLabel.Text = selectedCount .. " Selected 🔽" end
+	end
+	local selectAllBtn = Instance.new("TextButton")
+	selectAllBtn.Parent = optionsHolder
+	selectAllBtn.Size = UDim2.new(1, 0, 0, 28)
+	selectAllBtn.BackgroundColor3 = Color3.fromRGB(80, 150, 255)
+	selectAllBtn.Text = " ⚡ SELECT ALL / UNSELECT ALL"
+	selectAllBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+	selectAllBtn.Font = Enum.Font.GothamBold
+	selectAllBtn.TextSize = 10
+	selectAllBtn.TextXAlignment = Enum.TextXAlignment.Left
+	selectAllBtn.ZIndex = 15
+	local saCorner = Instance.new("UICorner")
+	saCorner.CornerRadius = UDim.new(0, 4)
+	saCorner.Parent = selectAllBtn
+	local allState = false
+	selectAllBtn.MouseButton1Click:Connect(function()
+		allState = not allState
+		for _, optName in ipairs(optionsTable) do targetStateTable[optName] = allState end
+		for optName, btn in pairs(itemButtons) do
+			btn.BackgroundColor3 = allState and Color3.fromRGB(35, 48, 78) or Color3.fromRGB(22, 29, 48)
+			btn.Text = " " .. optName .. (allState and " [✓]" or " [ ]")
+		end
+		UpdateSummary()
+		SaveConfig()
+	end)
+	for _, optName in ipairs(optionsTable) do
+		local isChecked = targetStateTable[optName] or false
+		local optBtn = Instance.new("TextButton")
+		optBtn.Parent = optionsHolder
+		optBtn.Size = UDim2.new(1, 0, 0, 28)
+		optBtn.BackgroundColor3 = isChecked and Color3.fromRGB(35, 48, 78) or Color3.fromRGB(22, 29, 48)
+		optBtn.BackgroundTransparency = 0.2
+		optBtn.Text = " " .. optName .. (isChecked and " [✓]" or " [ ]")
+		optBtn.TextColor3 = Color3.fromRGB(160, 180, 210)
+		optBtn.Font = Enum.Font.Gotham
+		optBtn.TextSize = 11
+		optBtn.TextXAlignment = Enum.TextXAlignment.Left
+		optBtn.ZIndex = 15
+		local obc = Instance.new("UICorner")
+		obc.CornerRadius = UDim.new(0, 4)
+		obc.Parent = optBtn
+		itemButtons[optName] = optBtn
+		optBtn.MouseButton1Click:Connect(function()
+			targetStateTable[optName] = not targetStateTable[optName]
+			local activeNow = targetStateTable[optName]
+			optBtn.BackgroundColor3 = activeNow and Color3.fromRGB(35, 48, 78) or Color3.fromRGB(22, 29, 48)
+			optBtn.Text = " " .. optName .. (activeNow and " [✓]" or " [ ]")
+			UpdateSummary()
+			SaveConfig()
+		end)
+	end
+	UpdateSummary()
+	local isOpen = false
+	header.MouseButton1Click:Connect(function()
+		isOpen = not isOpen
+		container:TweenSize(isOpen and UDim2.new(1, -5, 0, 42 + ((#optionsTable + 1) * 32)) or UDim2.new(1, -5, 0, 36), Enum.EasingDirection.Out, Enum.EasingStyle.Quart, 0.2, true)
+	end)
+end
+
+----------------------------------------------------
+-- 2. FAVORITE PAGE
+----------------------------------------------------
+local FavoritePage = pages["⭐ Favorite"]
+
+local TitleFav = Instance.new("TextLabel")
+TitleFav.Parent = FavoritePage
+TitleFav.Size = UDim2.new(1, -5, 0, 25)
+TitleFav.BackgroundTransparency = 1
+TitleFav.Text = "⭐ AUTO FAVORITE FILTER (ACARA / EVENT ONLY)"
+TitleFav.TextColor3 = Color3.fromRGB(80, 150, 255)
+TitleFav.Font = Enum.Font.GothamBold
+TitleFav.TextSize = 12
+TitleFav.ZIndex = 13
+
+AddToggle(FavoritePage, "AUTO FAVORITE", function(v) getgenv().AutoFavoriteRunning = v end)
+
+AddToggle(FavoritePage, "🎪 Hanya Favorit Ikan Acara Ini Saja", function(v)
+	getgenv().TyoConfig.FavEventFishOnly = v
+	SaveConfig()
+end, getgenv().TyoConfig.FavEventFishOnly)
+
+local rarityList = {"Common", "UnCommon", "Rare", "Epic", "Legendary", "Mythical", "Secret", "Forgotten", "Aether"}
+local mutationList = {
+	"Galaxy", "Corrupt", "Gemstone", "Ghost", "Lightning", "Fairy Dust",
+	"Gold", "Midnight", "Radioactive", "Stone", "Holographic", "Albino", "Sandy", "Cosmic",
+	"Elemental", "Festive", "8-Bit", "Bloodmoon", "Abyssal", "Strawberry", "Void", "Cupid"
+}
+
+CreateMultiSelectDropdown(FavoritePage, "Fav Filter Rarity", rarityList, getgenv().FavRarities)
+CreateMultiSelectDropdown(FavoritePage, "Fav Filter Mutasi", mutationList, getgenv().FavMutations)
+
+local TitleUnfav = Instance.new("TextLabel")
+TitleUnfav.Parent = FavoritePage
+TitleUnfav.Size = UDim2.new(1, -5, 0, 25)
+TitleUnfav.BackgroundTransparency = 1
+TitleUnfav.Text = "🗑️ UNFAVORITE FILTER SETTINGS"
+TitleUnfav.TextColor3 = Color3.fromRGB(255, 100, 100)
+TitleUnfav.Font = Enum.Font.GothamBold
+TitleUnfav.TextSize = 12
+TitleUnfav.ZIndex = 13
+
+CreateMultiSelectDropdown(FavoritePage, "Unfav Filter Rarity", rarityList, getgenv().UnfavRarities)
+CreateMultiSelectDropdown(FavoritePage, "Unfav Filter Mutasi", mutationList, getgenv().UnfavMutations)
+
+local UnfavFilterBtn = Instance.new("TextButton")
+UnfavFilterBtn.Parent = FavoritePage
+UnfavFilterBtn.Size = UDim2.new(1, -5, 0, 34)
+UnfavFilterBtn.BackgroundColor3 = Color3.fromRGB(200, 100, 30)
+UnfavFilterBtn.Text = "🎯 UNFAVORITE BY FILTER"
+UnfavFilterBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+UnfavFilterBtn.Font = Enum.Font.GothamBold
+UnfavFilterBtn.TextSize = 11
+UnfavFilterBtn.ZIndex = 13
+local ufc = Instance.new("UICorner")
+ufc.CornerRadius = UDim.new(0, 6)
+ufc.Parent = UnfavFilterBtn
+UnfavFilterBtn.MouseButton1Click:Connect(function() UnfavoriteByFilter() end)
+
+local UnfavBtn = Instance.new("TextButton")
+UnfavBtn.Parent = FavoritePage
+UnfavBtn.Size = UDim2.new(1, -5, 0, 34)
+UnfavBtn.BackgroundColor3 = Color3.fromRGB(220, 70, 70)
+UnfavBtn.Text = "🚨 UNFAVORITE ALL FISH"
+UnfavBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+UnfavBtn.Font = Enum.Font.GothamBold
+UnfavBtn.TextSize = 11
+UnfavBtn.ZIndex = 13
+local uac = Instance.new("UICorner")
+uac.CornerRadius = UDim.new(0, 6)
+uac.Parent = UnfavBtn
+UnfavBtn.MouseButton1Click:Connect(function() UnfavoriteAllFish() end)
+
+----------------------------------------------------
+-- 3. AUTO TRADE PAGE
 ----------------------------------------------------
 local TradePage = pages["🤝 Auto Trade"]
 
@@ -1844,9 +2183,6 @@ end, getgenv().TyoConfig.AutoAddAllFishTrade)
 AddToggle(TradePage, "✨ Auto Add All Coin & Mutiara ke Trade", function(v)
 	getgenv().TyoConfig.AutoAddCoinAndPearlTrade = v
 	SaveConfig()
-	if v then
-		AutoAddCoinAndPearlToTrade(true)
-	end
 end, getgenv().TyoConfig.AutoAddCoinAndPearlTrade)
 
 local AddAllTradeBtn = Instance.new("TextButton")
@@ -1861,15 +2197,10 @@ AddAllTradeBtn.ZIndex = 13
 local aatc = Instance.new("UICorner")
 aatc.CornerRadius = UDim.new(0, 6)
 aatc.Parent = AddAllTradeBtn
-AddAllTradeBtn.MouseButton1Click:Connect(function()
-	AutoAddCoinAndPearlToTrade(true)
-	AddAllTradeBtn.Text = "✅ Coin & Mutiara Dikirim ke Trade!"
-	task.wait(1)
-	AddAllTradeBtn.Text = "📦 Manual Add All Coin & Mutiara ke Trade"
-end)
+AddAllTradeBtn.MouseButton1Click:Connect(function() AutoAddCoinAndPearlToTrade(true) end)
 
 ----------------------------------------------------
--- 3. GALATAMA PAGE
+-- 4. GALATAMA PAGE
 ----------------------------------------------------
 local GalatamaPage = pages["Galatama"]
 
@@ -1963,7 +2294,7 @@ task.spawn(function()
 end)
 
 ----------------------------------------------------
--- 4. TELEPORT SHOP PAGE
+-- 5. TELEPORT SHOP PAGE
 ----------------------------------------------------
 local TeleportShopPage = pages["Teleport Shop"]
 
@@ -2003,7 +2334,7 @@ AddShopTeleportBtn(TeleportShopPage, "Title Shop", CFrame.new(-7065.5, 1310.7, -
 AddShopTeleportBtn(TeleportShopPage, "Toko Mutiara", CFrame.new(381.3, 444.8, -8790.7))
 
 ----------------------------------------------------
--- 5. SUMMIT PAGE
+-- 6. SUMMIT PAGE
 ----------------------------------------------------
 local SummitPage = pages["Summit"]
 
@@ -2238,12 +2569,14 @@ task.spawn(function()
 			if finishedAllCheckpoints and getgenv().AutoSummitRunning then
 				SetPlatformStand(false)
 
+				-- 1. TP ke titik summit setelah Cp20 (-6767.1, 1310.2, -10083.6) & tunggu summit selesai di titik ini
 				pcall(function()
 					LocalPlayer:RequestStreamAroundAsync(Vector3.new(-6767.1, 1310.2, -10083.6), 10)
 				end)
 				ForceTeleportCFrame(CFrame.new(-6767.1, 1310.2 + 3, -10083.6), 5)
 				task.wait(1.0)
 
+				-- 2. Setelah summit di titik tersebut, baru TP ke portal merah (-6830.55, 1311.0, -9846.85)
 				if getgenv().AutoSummitRunning then
 					pcall(function()
 						LocalPlayer:RequestStreamAroundAsync(Vector3.new(-6830.55, 1311.0, -9846.85), 10)
@@ -2262,7 +2595,7 @@ task.spawn(function()
 end)
 
 ----------------------------------------------------
--- 6. PLAYER PAGE
+-- 7. PLAYER PAGE
 ----------------------------------------------------
 local PlayerPage = pages["Player"]
 
@@ -2389,7 +2722,7 @@ AddToggle(PlayerPage, "Anti-AFK", function(v)
 end, true)
 
 ----------------------------------------------------
--- 7. TELEPORT PLAYER PAGE
+-- 8. TELEPORT PLAYER PAGE
 ----------------------------------------------------
 local PlayerTpPage = pages["Teleport Player"]
 
@@ -2534,7 +2867,7 @@ Players.PlayerAdded:Connect(ScanAndDisplayPlayers)
 Players.PlayerRemoving:Connect(ScanAndDisplayPlayers)
 
 ----------------------------------------------------
--- 8. SETTINGS & PERFORMANCE PAGE
+-- 9. SETTINGS & PERFORMANCE PAGE
 ----------------------------------------------------
 local SettingsPage = pages["Settings"]
 
