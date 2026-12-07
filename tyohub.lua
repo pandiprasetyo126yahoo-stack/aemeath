@@ -5,7 +5,7 @@
 --          then TP to red portal (-6830.55, 1311.0, -9846.85)
 --          + AUTO SCALE UI SESUAI UKURAN LAYAR / SPLIT SCREEN
 --          + SPOT MANCING DANAU UPDATED (-9545.5, 873.5, -10379.8)
---          + SUMMIT LOOP ANTI-STUCK / TIDAK BERHENTI SENDIRI
+--          + SUMMIT LOOP VERIFIKASI CHECKPOINT & AUTO RETRY ANTI-SKIP CP
 -- ==============================================================================
 if not game:IsLoaded() then
 	game.Loaded:Wait()
@@ -2335,7 +2335,7 @@ AddShopTeleportBtn(TeleportShopPage, "Title Shop", CFrame.new(-7065.5, 1310.7, -
 AddShopTeleportBtn(TeleportShopPage, "Toko Mutiara", CFrame.new(381.3, 444.8, -8790.7))
 
 ----------------------------------------------------
--- 6. SUMMIT PAGE (ANTI-STUCK / TIDAK BERHENTI SENDIRI)
+-- 6. SUMMIT PAGE (VERIFIKASI CHECKPOINT & ANTI-SKIP CP)
 ----------------------------------------------------
 local SummitPage = pages["Summit"]
 
@@ -2349,7 +2349,7 @@ TitleSum.Font = Enum.Font.GothamBold
 TitleSum.TextSize = 12
 TitleSum.ZIndex = 13
 
-getgenv().SummitDelay = 0.45
+getgenv().SummitDelay = 0.75
 getgenv().SummitCpHeight = 1.5
 getgenv().SummitUseRemote = false
 getgenv().SummitHeight = 6
@@ -2414,6 +2414,53 @@ local function ResetCharacterPhysics(hrp, hum)
 	end)
 end
 
+local function GetCurrentServerCheckpoint()
+	local cpVal = nil
+	pcall(function()
+		local ls = LocalPlayer:FindFirstChild("leaderstats")
+		if ls then
+			for _, v in ipairs(ls:GetChildren()) do
+				local n = string.lower(v.Name)
+				if (string.find(n, "cp") or string.find(n, "checkpoint") or string.find(n, "stage") or string.find(n, "pos")) and (v:IsA("IntValue") or v:IsA("NumberValue") or v:IsA("StringValue")) then
+					local num = tonumber(string.match(tostring(v.Value), "%d+"))
+					if num ~= nil then
+						cpVal = num
+						return
+					end
+				end
+			end
+		end
+
+		for _, container in ipairs({LocalPlayer, LocalPlayer.Character}) do
+			if container then
+				for attrName, attrVal in pairs(container:GetAttributes()) do
+					local n = string.lower(tostring(attrName))
+					if string.find(n, "cp") or string.find(n, "checkpoint") or string.find(n, "stage") then
+						local num = tonumber(string.match(tostring(attrVal), "%d+"))
+						if num ~= nil then
+							cpVal = num
+							return
+						end
+					end
+				end
+				for _, v in ipairs(container:GetChildren()) do
+					if v:IsA("IntValue") or v:IsA("NumberValue") or v:IsA("StringValue") then
+						local n = string.lower(v.Name)
+						if string.find(n, "cp") or string.find(n, "checkpoint") or string.find(n, "stage") then
+							local num = tonumber(string.match(tostring(v.Value), "%d+"))
+							if num ~= nil then
+								cpVal = num
+								return
+							end
+						end
+					end
+				end
+			end
+		end
+	end)
+	return cpVal
+end
+
 local function ForceTeleportCFrame(targetCF, retries, runId)
 	retries = retries or 5
 	for i = 1, retries do
@@ -2426,7 +2473,6 @@ local function ForceTeleportCFrame(targetCF, retries, runId)
 		if hrp and hrp.Parent and hum and hum.Health > 0 then
 			ResetCharacterPhysics(hrp, hum)
 			pcall(function()
-				-- Sedikit variasi mikro saat retry agar tidak nyangkut di tepi part/awan
 				local nudge = (i > 2) and Vector3.new(0, 1.25 * (i - 2), 0) or Vector3.zero
 				hrp.CFrame = targetCF + nudge
 				hrp.AssemblyLinearVelocity = Vector3.zero
@@ -2477,7 +2523,7 @@ end
 AddSummitBox("Tinggi di titik Tengah (Cth: 6)", 6, function(n) getgenv().SummitHeight = n end)
 AddSummitBox("Tinggi di titik Cp (Cth: 1.5)", 1.5, function(n) getgenv().SummitCpHeight = n end)
 AddToggle(SummitPage, "Pakai Remote Checkpoint (opsional)", function(v) getgenv().SummitUseRemote = v end)
-AddSummitBox("Jeda Cepat di tiap Cp (detik, Cth: 0.45)", 0.45, function(n) getgenv().SummitDelay = math.max(n, 0.1) end)
+AddSummitBox("Jeda Cepat di tiap Cp (detik, Cth: 0.75)", 0.75, function(n) getgenv().SummitDelay = math.max(n, 0.1) end)
 
 local function FindCheckpointPartFast(cpNumber, approxCF)
 	local bestPart = nil
@@ -2519,35 +2565,80 @@ local function FindCheckpointPartFast(cpNumber, approxCF)
 	return bestPart
 end
 
-local function TouchCheckpointFast(cpNumber, approxCF, cpHeight, runId)
-	if not getgenv().AutoSummitRunning or getgenv().SummitRunId ~= runId then return end
+local function TouchCheckpointAndVerify(cpNumber, approxCF, cpHeight, stepDelay, runId)
+	local maxAttempts = 6
+	local waitPerAttempt = math.max(stepDelay, 0.75)
 
-	pcall(function()
-		LocalPlayer:RequestStreamAroundAsync(approxCF.Position, 8)
-	end)
+	for attempt = 1, maxAttempts do
+		if not getgenv().AutoSummitRunning or getgenv().SummitRunId ~= runId then return false end
 
-	local part = FindCheckpointPartFast(cpNumber, approxCF)
-	local char = LocalPlayer.Character
-	local hum = char and char:FindFirstChildOfClass("Humanoid")
-	local hrp = char and char:FindFirstChild("HumanoidRootPart")
-	if not hrp or not hum or hum.Health <= 0 then return end
+		-- Jika server sudah mencatat >= cpNumber, langsung lanjut tanpa nunggu lama
+		local curCp = GetCurrentServerCheckpoint()
+		if curCp and curCp >= cpNumber then
+			return true
+		end
 
-	if part then
-		local touchCF = part.CFrame + Vector3.new(0, math.max(cpHeight, 1.5), 0)
+		pcall(function()
+			LocalPlayer:RequestStreamAroundAsync(approxCF.Position, 10)
+		end)
+
+		local part = FindCheckpointPartFast(cpNumber, approxCF)
+		local char = LocalPlayer.Character
+		local hum = char and char:FindFirstChildOfClass("Humanoid")
+		local hrp = char and char:FindFirstChild("HumanoidRootPart")
+		if not hrp or not hum or hum.Health <= 0 then return false end
+
+		-- Pada percobaan pertama pakai tinggi standar, percobaan ulang turunkan sedikit supaya pasti menyentuh collider CP
+		local yOffset = (attempt == 1) and math.max(cpHeight, 1.2) or (attempt == 2 and 0.8 or 2.2)
+		local targetBase = part and part.CFrame or approxCF
+
 		ResetCharacterPhysics(hrp, hum)
-		hrp.CFrame = touchCF
+		hrp.CFrame = targetBase + Vector3.new(0, yOffset, 0)
 
-		if firetouchinterest then
+		if part and firetouchinterest then
 			pcall(function()
 				firetouchinterest(hrp, part, 0)
-				task.wait(0.03)
+				task.wait(0.04)
 				firetouchinterest(hrp, part, 1)
 			end)
 		end
-	else
-		ResetCharacterPhysics(hrp, hum)
-		hrp.CFrame = approxCF + Vector3.new(0, math.max(cpHeight, 1.5), 0)
+
+		-- Dorong sentuhan fisik dengan lompatan mikro pada attempt ke-2+ jika sentuhan belum terdeteksi
+		if attempt >= 2 then
+			pcall(function()
+				hum:ChangeState(Enum.HumanoidStateType.Jumping)
+			end)
+		end
+
+		if getgenv().SummitUseRemote then
+			pcall(function()
+				local cpRemote = ReplicatedStorage:FindFirstChild("Remote")
+					and ReplicatedStorage.Remote:FindFirstChild("Checkpoint")
+					and ReplicatedStorage.Remote.Checkpoint:FindFirstChild("TpToCheckpoint")
+				if cpRemote then
+					cpRemote:FireServer(cpNumber)
+				end
+			end)
+		end
+
+		local waited = 0
+		while getgenv().AutoSummitRunning and getgenv().SummitRunId == runId and waited < waitPerAttempt do
+			local checkCp = GetCurrentServerCheckpoint()
+			if checkCp and checkCp >= cpNumber then
+				return true
+			end
+			local step = math.min(0.08, waitPerAttempt - waited)
+			task.wait(step)
+			waited = waited + step
+		end
+
+		-- Jika game tidak mengekspos nilai CP di leaderstats/atribut, cukup 1x sentuh + jeda aman
+		if GetCurrentServerCheckpoint() == nil then
+			return true
+		end
 	end
+
+	return false
 end
 
 task.spawn(function()
@@ -2568,7 +2659,7 @@ task.spawn(function()
 
 				local midHeight = tonumber(getgenv().SummitHeight) or 6
 				local cpHeight = tonumber(getgenv().SummitCpHeight) or 1.5
-				local stepDelay = tonumber(getgenv().SummitDelay) or 0.45
+				local stepDelay = tonumber(getgenv().SummitDelay) or 0.75
 
 				for _, point in ipairs(SummitPoints) do
 					if not getgenv().AutoSummitRunning or getgenv().SummitRunId ~= runId then
@@ -2586,37 +2677,18 @@ task.spawn(function()
 
 					local name = point[1]
 					local cpIndex = string.match(name, "^Cp(%d+)$")
-					local height = cpIndex and cpHeight or midHeight
-					local desiredCF = point[2] + Vector3.new(0, height, 0)
-
-					ForceTeleportCFrame(desiredCF, 4, runId)
-					if not getgenv().AutoSummitRunning or getgenv().SummitRunId ~= runId then
-						return
-					end
 
 					if cpIndex then
 						local cpNum = tonumber(cpIndex)
-						TouchCheckpointFast(cpNum, point[2], cpHeight, runId)
-
-						if getgenv().SummitUseRemote then
-							pcall(function()
-								local cpRemote = ReplicatedStorage:FindFirstChild("Remote")
-									and ReplicatedStorage.Remote:FindFirstChild("Checkpoint")
-									and ReplicatedStorage.Remote.Checkpoint:FindFirstChild("TpToCheckpoint")
-								if cpRemote then
-									cpRemote:FireServer(cpNum)
-								end
-							end)
-						end
-
-						local waited = 0
-						while getgenv().AutoSummitRunning and getgenv().SummitRunId == runId and waited < stepDelay do
-							local step = math.min(0.05, stepDelay - waited)
-							task.wait(step)
-							waited = waited + step
+						ForceTeleportCFrame(point[2] + Vector3.new(0, cpHeight, 0), 4, runId)
+						local verified = TouchCheckpointAndVerify(cpNum, point[2], cpHeight, stepDelay, runId)
+						-- Jika CP masih gagal tercatat setelah semua retry, ulang siklus dari awal agar tidak spam error skip CP
+						if not verified then
+							return
 						end
 					else
-						task.wait(0.08)
+						ForceTeleportCFrame(point[2] + Vector3.new(0, midHeight, 0), 3, runId)
+						task.wait(0.1)
 					end
 				end
 
