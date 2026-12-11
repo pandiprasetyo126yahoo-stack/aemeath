@@ -2334,7 +2334,7 @@ AddShopTeleportBtn(TeleportShopPage, "Title Shop", CFrame.new(-7065.5, 1310.7, -
 AddShopTeleportBtn(TeleportShopPage, "Toko Mutiara", CFrame.new(381.3, 444.8, -8790.7))
 
 ----------------------------------------------------
--- 6. SUMMIT PAGE
+-- 6. SUMMIT PAGE (FIXED LOOP STABILITY, NO COORD CHANGE)
 ----------------------------------------------------
 local SummitPage = pages["Summit"]
 
@@ -2352,6 +2352,7 @@ getgenv().SummitDelay = 0.45
 getgenv().SummitCpHeight = 1.5
 getgenv().SummitUseRemote = false
 getgenv().SummitHeight = 6
+getgenv().SummitLoopId = getgenv().SummitLoopId or 0
 
 local SummitPoints = {
 	{"Cp1", CFrame.new(464.845001, 452.719116, -8948.57227, 0.997986674, 0.00330765732, -0.063337639, 5.851164e-10, 0.998639166, 0.0521515608, 0.0634239465, -0.0520465635, 0.996628582)},
@@ -2395,42 +2396,89 @@ local SummitPoints = {
 	{"Cp20", CFrame.new(-6746.04248, 1108.37537, -10794.8271, -0.993840754, 0.0067165764, -0.11061395, -6.0127392e-10, 0.998161554, 0.060609255, 0.110817678, 0.0602359474, -0.992013633)}
 }
 
+local function GetLiveCharacterParts()
+	local char = LocalPlayer.Character
+	if not char or not char.Parent then return nil, nil, nil end
+	local hum = char:FindFirstChildOfClass("Humanoid")
+	local hrp = char:FindFirstChild("HumanoidRootPart")
+	if not hum or not hrp or not hrp.Parent or hum.Health <= 0 then
+		return char, hum, nil
+	end
+	return char, hum, hrp
+end
+
 local function SetPlatformStand(state)
 	pcall(function()
-		local hum = LocalPlayer.Character and LocalPlayer.Character:FindFirstChildOfClass("Humanoid")
+		local _, hum = GetLiveCharacterParts()
 		if hum then hum.PlatformStand = state end
 	end)
 end
 
-local function ForceTeleportCFrame(targetCF, retries)
-	retries = retries or 4
+local function ApplyCFrameClean(hrp, targetCF)
+	if not hrp or not hrp.Parent then return end
+	pcall(function()
+		hrp.Anchored = false
+		hrp.AssemblyLinearVelocity = Vector3.zero
+		hrp.AssemblyAngularVelocity = Vector3.zero
+		hrp.CFrame = targetCF
+	end)
+end
+
+local function ForceTeleportCFrame(targetCF, retries, loopId)
+	retries = retries or 5
 	for _ = 1, retries do
-		local char = LocalPlayer.Character
-		local hrp = char and char:FindFirstChild("HumanoidRootPart")
-		if hrp and hrp.Parent then
-			pcall(function()
-				hrp.Anchored = false
-				hrp.AssemblyLinearVelocity = Vector3.zero
-				hrp.AssemblyAngularVelocity = Vector3.zero
-				hrp.CFrame = targetCF
-			end)
+		if loopId and (not getgenv().AutoSummitRunning or getgenv().SummitLoopId ~= loopId) then
+			return false
+		end
+		local _, _, hrp = GetLiveCharacterParts()
+		if hrp then
+			ApplyCFrameClean(hrp, targetCF)
 			task.wait(0.05)
 			if hrp.Parent and (hrp.Position - targetCF.Position).Magnitude < 12 then
 				return true
 			end
 		else
-			task.wait(0.1)
+			task.wait(0.12)
 		end
 	end
 	return false
 end
 
+local CheckpointPartCache = {}
+
+local function FindCheckpointPartCached(cpNumber, approxCF)
+	local cached = CheckpointPartCache[cpNumber]
+	if cached and cached:IsA("BasePart") and cached.Parent then
+		if (cached.Position - approxCF.Position).Magnitude < 80 then
+			return cached
+		end
+	end
+
+	local targetExact1 = "checkpoint " .. tostring(cpNumber)
+	local targetExact2 = "cp" .. tostring(cpNumber)
+	local targetExact3 = tostring(cpNumber)
+
+	for _, obj in ipairs(workspace:GetDescendants()) do
+		if obj:IsA("BasePart") then
+			local n = string.lower(obj.Name)
+			if n == targetExact1 or n == targetExact2 or n == targetExact3 then
+				if (obj.Position - approxCF.Position).Magnitude < 80 then
+					CheckpointPartCache[cpNumber] = obj
+					return obj
+				end
+			end
+		end
+	end
+	return nil
+end
+
 AddToggle(SummitPage, "Auto Summit Loop (Fast TP)", function(v)
 	getgenv().AutoSummitRunning = v
+	getgenv().SummitLoopId = getgenv().SummitLoopId + 1
 	if not v then
 		SetPlatformStand(false)
 		pcall(function()
-			local hrp = LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("HumanoidRootPart")
+			local _, _, hrp = GetLiveCharacterParts()
 			if hrp then
 				hrp.AssemblyLinearVelocity = Vector3.zero
 				hrp.AssemblyAngularVelocity = Vector3.zero
@@ -2466,35 +2514,25 @@ AddSummitBox("Tinggi di titik Cp (Cth: 1.5)", 1.5, function(n) getgenv().SummitC
 AddToggle(SummitPage, "Pakai Remote Checkpoint (opsional)", function(v) getgenv().SummitUseRemote = v end)
 AddSummitBox("Jeda Cepat di tiap Cp (detik, Cth: 0.45)", 0.45, function(n) getgenv().SummitDelay = math.max(n, 0.1) end)
 
-local function TouchCheckpointFast(cpNumber, approxCF)
-	local part
-	local waited = 0
+local function TouchCheckpointFast(cpNumber, approxCF, loopId)
+	local _, _, hrp = GetLiveCharacterParts()
+	if not hrp or not getgenv().AutoSummitRunning or getgenv().SummitLoopId ~= loopId then return end
 
-	pcall(function()
-		LocalPlayer:RequestStreamAroundAsync(approxCF.Position, 10)
-	end)
-
-	while getgenv().AutoSummitRunning and waited < 1.5 do
-		for _, obj in ipairs(workspace:GetDescendants()) do
-			if obj:IsA("BasePart") then
-				local nameLower = string.lower(obj.Name)
-				if nameLower == "checkpoint " .. tostring(cpNumber) or nameLower == "cp" .. tostring(cpNumber) or nameLower == tostring(cpNumber) then
-					part = obj
-					break
-				end
-			end
-		end
-		if part then break end
+	local part = FindCheckpointPartCached(cpNumber, approxCF)
+	if not part then
+		pcall(function()
+			LocalPlayer:RequestStreamAroundAsync(approxCF.Position, 6)
+		end)
 		task.wait(0.05)
-		waited = waited + 0.05
+		part = FindCheckpointPartCached(cpNumber, approxCF)
 	end
 
-	local hrp = LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("HumanoidRootPart")
-	if not hrp or not getgenv().AutoSummitRunning then return end
+	_, _, hrp = GetLiveCharacterParts()
+	if not hrp or not getgenv().AutoSummitRunning or getgenv().SummitLoopId ~= loopId then return end
 
-	if part then
-		hrp.CFrame = part.CFrame + Vector3.new(0, 1, 0)
-		hrp.AssemblyLinearVelocity = Vector3.zero
+	if part and part.Parent then
+		local touchCF = part.CFrame + Vector3.new(0, 1, 0)
+		ApplyCFrameClean(hrp, touchCF)
 
 		if firetouchinterest then
 			pcall(function()
@@ -2504,57 +2542,71 @@ local function TouchCheckpointFast(cpNumber, approxCF)
 			end)
 		end
 	else
-		hrp.CFrame = approxCF
+		ApplyCFrameClean(hrp, approxCF)
 	end
 end
 
 task.spawn(function()
 	while true do
 		if getgenv().AutoSummitRunning then
+			local myLoopId = getgenv().SummitLoopId
 			local finishedAllCheckpoints = false
 
-			pcall(function()
-				local character = LocalPlayer.Character
-				local humanoid = character and character:FindFirstChildOfClass("Humanoid")
-				local hrp = character and character:FindFirstChild("HumanoidRootPart")
-
-				if not character or not humanoid or not hrp or humanoid.Health <= 0 then
+			local ok = pcall(function()
+				local _, hum, hrp = GetLiveCharacterParts()
+				if not hrp or not hum then
+					task.wait(0.35)
 					return
 				end
 
 				SetPlatformStand(true)
 				local midHeight = tonumber(getgenv().SummitHeight) or 6
 				local cpHeight = tonumber(getgenv().SummitCpHeight) or 1.5
+				local cpDelay = tonumber(getgenv().SummitDelay) or 0.45
 
 				for _, point in ipairs(SummitPoints) do
-					if not getgenv().AutoSummitRunning then return end
+					if not getgenv().AutoSummitRunning or getgenv().SummitLoopId ~= myLoopId then
+						return
+					end
 
-					character = LocalPlayer.Character
-					hrp = character and character:FindFirstChild("HumanoidRootPart")
-					humanoid = character and character:FindFirstChildOfClass("Humanoid")
-					if not hrp or not humanoid or humanoid.Health <= 0 then return end
+					_, hum, hrp = GetLiveCharacterParts()
+					if not hrp or not hum then
+						task.wait(0.35)
+						return
+					end
 
 					local name = point[1]
 					local cpIndex = string.match(name, "^Cp(%d+)$")
 					local height = cpIndex and cpHeight or midHeight
+					local destCF = point[2] + Vector3.new(0, height, 0)
 
-					hrp.AssemblyLinearVelocity = Vector3.zero
-					hrp.AssemblyAngularVelocity = Vector3.zero
-					hrp.CFrame = point[2] + Vector3.new(0, height, 0)
-
-					if not getgenv().AutoSummitRunning then return end
+					ApplyCFrameClean(hrp, destCF)
 
 					if cpIndex then
-						TouchCheckpointFast(tonumber(cpIndex), point[2])
-						task.wait(tonumber(getgenv().SummitDelay) or 0.45)
+						local cpNum = tonumber(cpIndex)
+						TouchCheckpointFast(cpNum, point[2], myLoopId)
 
-						if getgenv().SummitUseRemote then
+						local elapsed = 0
+						while elapsed < cpDelay do
+							if not getgenv().AutoSummitRunning or getgenv().SummitLoopId ~= myLoopId then
+								return
+							end
+							_, hum, hrp = GetLiveCharacterParts()
+							if hrp and (hrp.Position - point[2].Position).Magnitude > 25 then
+								ApplyCFrameClean(hrp, destCF)
+							end
+							local step = math.min(0.05, cpDelay - elapsed)
+							task.wait(step)
+							elapsed = elapsed + step
+						end
+
+						if getgenv().SummitUseRemote and getgenv().AutoSummitRunning and getgenv().SummitLoopId == myLoopId then
 							pcall(function()
 								local cpRemote = ReplicatedStorage:FindFirstChild("Remote")
 									and ReplicatedStorage.Remote:FindFirstChild("Checkpoint")
 									and ReplicatedStorage.Remote.Checkpoint:FindFirstChild("TpToCheckpoint")
 								if cpRemote then
-									cpRemote:FireServer(tonumber(cpIndex))
+									cpRemote:FireServer(cpNum)
 								end
 							end)
 						end
@@ -2566,27 +2618,31 @@ task.spawn(function()
 				finishedAllCheckpoints = true
 			end)
 
-			if finishedAllCheckpoints and getgenv().AutoSummitRunning then
+			if not ok then
+				task.wait(0.25)
+			end
+
+			if finishedAllCheckpoints and getgenv().AutoSummitRunning and getgenv().SummitLoopId == myLoopId then
 				SetPlatformStand(false)
 
 				-- 1. TP ke titik summit setelah Cp20 (-6767.1, 1310.2, -10083.6) & tunggu summit selesai di titik ini
 				pcall(function()
-					LocalPlayer:RequestStreamAroundAsync(Vector3.new(-6767.1, 1310.2, -10083.6), 10)
+					LocalPlayer:RequestStreamAroundAsync(Vector3.new(-6767.1, 1310.2, -10083.6), 8)
 				end)
-				ForceTeleportCFrame(CFrame.new(-6767.1, 1310.2 + 3, -10083.6), 5)
+				ForceTeleportCFrame(CFrame.new(-6767.1, 1310.2 + 3, -10083.6), 5, myLoopId)
 				task.wait(1.0)
 
 				-- 2. Setelah summit di titik tersebut, baru TP ke portal merah (-6830.55, 1311.0, -9846.85)
-				if getgenv().AutoSummitRunning then
+				if getgenv().AutoSummitRunning and getgenv().SummitLoopId == myLoopId then
 					pcall(function()
-						LocalPlayer:RequestStreamAroundAsync(Vector3.new(-6830.55, 1311.0, -9846.85), 10)
+						LocalPlayer:RequestStreamAroundAsync(Vector3.new(-6830.55, 1311.0, -9846.85), 8)
 					end)
-					ForceTeleportCFrame(CFrame.new(-6830.55, 1311.0 + 1.5, -9846.85), 5)
+					ForceTeleportCFrame(CFrame.new(-6830.55, 1311.0 + 1.5, -9846.85), 5, myLoopId)
 					task.wait(0.8)
 				end
 			end
 
-			task.wait(0.5)
+			task.wait(0.25)
 		else
 			SetPlatformStand(false)
 			task.wait(0.4)
