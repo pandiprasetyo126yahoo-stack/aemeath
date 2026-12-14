@@ -5,7 +5,7 @@
 --          then TP to red portal (-6830.55, 1311.0, -9846.85)
 --          + AUTO SCALE UI SESUAI UKURAN LAYAR / SPLIT SCREEN
 --          + SPOT MANCING DANAU UPDATED (-9545.5, 873.5, -10379.8)
---          + CP1 - CP8 & CP12 - CP20 UPDATED FROM VIDEO
+--          + CP15 RESTORED TO ORIGINAL COORDINATE
 -- ==============================================================================
 if not game:IsLoaded() then
 	game.Loaded:Wait()
