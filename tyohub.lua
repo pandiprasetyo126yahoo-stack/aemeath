@@ -6,6 +6,7 @@
 --          + AUTO SCALE UI SESUAI UKURAN LAYAR / SPLIT SCREEN
 --          + SPOT MANCING DANAU UPDATED (-9545.5, 873.5, -10379.8)
 --          + CP15 RESTORED TO ORIGINAL COORDINATE
+--          + SAFER SUMMIT PACING TO REDUCE ERROR 267 KICKS
 -- ==============================================================================
 if not game:IsLoaded() then
 	game.Loaded:Wait()
@@ -412,6 +413,12 @@ task.spawn(function()
 	pcall(function()
 		CoreGui.ChildAdded:Connect(function(child)
 			if child.Name == "ErrorPrompt" or child.Name == "DisconnectPrompt" then
+				getgenv().AutoSummitRunning = false
+				getgenv().SummitLoopId = (getgenv().SummitLoopId or 0) + 1
+				pcall(function()
+					local hum = LocalPlayer.Character and LocalPlayer.Character:FindFirstChildOfClass("Humanoid")
+					if hum then hum.PlatformStand = false end
+				end)
 				task.wait(2)
 				pcall(function() TeleportService:TeleportToPlaceInstance(game.PlaceId, game.JobId, LocalPlayer) end)
 			end
@@ -1739,7 +1746,7 @@ AddShopTeleportBtn(TeleportShopPage, "Title Shop", CFrame.new(-7065.5, 1310.7, -
 AddShopTeleportBtn(TeleportShopPage, "Toko Mutiara", CFrame.new(381.3, 444.8, -8790.7))
 
 ----------------------------------------------------
--- 5. SUMMIT PAGE (FIXED LOOP STABILITY, NO COORD CHANGE)
+-- 5. SUMMIT PAGE (SAFER PACING TO PREVENT ERROR 267)
 ----------------------------------------------------
 local SummitPage = pages["Summit"]
 
@@ -1747,13 +1754,13 @@ local TitleSum = Instance.new("TextLabel")
 TitleSum.Parent = SummitPage
 TitleSum.Size = UDim2.new(1, -5, 0, 25)
 TitleSum.BackgroundTransparency = 1
-TitleSum.Text = "⛰️ AUTO SUMMIT FARM (INSTANT FAST TP)"
+TitleSum.Text = "⛰️ AUTO SUMMIT FARM (SAFE PACED TP)"
 TitleSum.TextColor3 = Color3.fromRGB(80, 150, 255)
 TitleSum.Font = Enum.Font.GothamBold
 TitleSum.TextSize = 12
 TitleSum.ZIndex = 13
 
-getgenv().SummitDelay = 0.45
+getgenv().SummitDelay = 0.85
 getgenv().SummitCpHeight = 1.5
 getgenv().SummitUseRemote = false
 getgenv().SummitHeight = 6
@@ -1830,7 +1837,7 @@ local function ApplyCFrameClean(hrp, targetCF)
 end
 
 local function ForceTeleportCFrame(targetCF, retries, loopId)
-	retries = retries or 5
+	retries = retries or 4
 	for _ = 1, retries do
 		if loopId and (not getgenv().AutoSummitRunning or getgenv().SummitLoopId ~= loopId) then
 			return false
@@ -1838,12 +1845,12 @@ local function ForceTeleportCFrame(targetCF, retries, loopId)
 		local _, _, hrp = GetLiveCharacterParts()
 		if hrp then
 			ApplyCFrameClean(hrp, targetCF)
-			task.wait(0.05)
+			task.wait(0.12)
 			if hrp.Parent and (hrp.Position - targetCF.Position).Magnitude < 12 then
 				return true
 			end
 		else
-			task.wait(0.12)
+			task.wait(0.2)
 		end
 	end
 	return false
@@ -1877,7 +1884,7 @@ local function FindCheckpointPartCached(cpNumber, approxCF)
 	return nil
 end
 
-AddToggle(SummitPage, "Auto Summit Loop (Fast TP)", function(v)
+AddToggle(SummitPage, "Auto Summit Loop (Safe Paced TP)", function(v)
 	getgenv().AutoSummitRunning = v
 	getgenv().SummitLoopId = getgenv().SummitLoopId + 1
 	if not v then
@@ -1917,9 +1924,9 @@ end
 AddSummitBox("Tinggi di titik Tengah (Cth: 6)", 6, function(n) getgenv().SummitHeight = n end)
 AddSummitBox("Tinggi di titik Cp (Cth: 1.5)", 1.5, function(n) getgenv().SummitCpHeight = n end)
 AddToggle(SummitPage, "Pakai Remote Checkpoint (opsional)", function(v) getgenv().SummitUseRemote = v end)
-AddSummitBox("Jeda Cepat di tiap Cp (detik, Cth: 0.45)", 0.45, function(n) getgenv().SummitDelay = math.max(n, 0.1) end)
+AddSummitBox("Jeda Aman di tiap Cp (detik, Cth: 0.85)", 0.85, function(n) getgenv().SummitDelay = math.max(n, 0.35) end)
 
-local function TouchCheckpointFast(cpNumber, approxCF, loopId)
+local function TouchCheckpointSafe(cpNumber, approxCF, loopId)
 	local _, _, hrp = GetLiveCharacterParts()
 	if not hrp or not getgenv().AutoSummitRunning or getgenv().SummitLoopId ~= loopId then return end
 
@@ -1928,7 +1935,7 @@ local function TouchCheckpointFast(cpNumber, approxCF, loopId)
 		pcall(function()
 			LocalPlayer:RequestStreamAroundAsync(approxCF.Position, 6)
 		end)
-		task.wait(0.05)
+		task.wait(0.1)
 		part = FindCheckpointPartCached(cpNumber, approxCF)
 	end
 
@@ -1942,7 +1949,7 @@ local function TouchCheckpointFast(cpNumber, approxCF, loopId)
 		if firetouchinterest then
 			pcall(function()
 				firetouchinterest(hrp, part, 0)
-				task.wait(0.02)
+				task.wait(0.05)
 				firetouchinterest(hrp, part, 1)
 			end)
 		end
@@ -1960,14 +1967,14 @@ task.spawn(function()
 			local ok = pcall(function()
 				local _, hum, hrp = GetLiveCharacterParts()
 				if not hrp or not hum then
-					task.wait(0.35)
+					task.wait(0.5)
 					return
 				end
 
 				SetPlatformStand(true)
 				local midHeight = tonumber(getgenv().SummitHeight) or 6
 				local cpHeight = tonumber(getgenv().SummitCpHeight) or 1.5
-				local cpDelay = tonumber(getgenv().SummitDelay) or 0.45
+				local cpDelay = math.max(tonumber(getgenv().SummitDelay) or 0.85, 0.35)
 
 				for _, point in ipairs(SummitPoints) do
 					if not getgenv().AutoSummitRunning or getgenv().SummitLoopId ~= myLoopId then
@@ -1976,7 +1983,7 @@ task.spawn(function()
 
 					_, hum, hrp = GetLiveCharacterParts()
 					if not hrp or not hum then
-						task.wait(0.35)
+						task.wait(0.5)
 						return
 					end
 
@@ -1989,7 +1996,7 @@ task.spawn(function()
 
 					if cpIndex then
 						local cpNum = tonumber(cpIndex)
-						TouchCheckpointFast(cpNum, point[2], myLoopId)
+						TouchCheckpointSafe(cpNum, point[2], myLoopId)
 
 						local elapsed = 0
 						while elapsed < cpDelay do
@@ -2000,7 +2007,7 @@ task.spawn(function()
 							if hrp and (hrp.Position - point[2].Position).Magnitude > 25 then
 								ApplyCFrameClean(hrp, destCF)
 							end
-							local step = math.min(0.05, cpDelay - elapsed)
+							local step = math.min(0.08, cpDelay - elapsed)
 							task.wait(step)
 							elapsed = elapsed + step
 						end
@@ -2016,7 +2023,7 @@ task.spawn(function()
 							end)
 						end
 					else
-						task.wait(0.08)
+						task.wait(0.25)
 					end
 				end
 
@@ -2024,30 +2031,33 @@ task.spawn(function()
 			end)
 
 			if not ok then
-				task.wait(0.25)
+				task.wait(0.4)
 			end
 
 			if finishedAllCheckpoints and getgenv().AutoSummitRunning and getgenv().SummitLoopId == myLoopId then
 				SetPlatformStand(false)
+				task.wait(0.5)
 
 				-- 1. TP ke titik summit setelah Cp20 (-6767.1, 1310.2, -10083.6) & tunggu summit selesai di titik ini
-				pcall(function()
-					LocalPlayer:RequestStreamAroundAsync(Vector3.new(-6767.1, 1310.2, -10083.6), 8)
-				end)
-				ForceTeleportCFrame(CFrame.new(-6767.1, 1310.2 + 3, -10083.6), 5, myLoopId)
-				task.wait(1.0)
+				if getgenv().AutoSummitRunning and getgenv().SummitLoopId == myLoopId then
+					pcall(function()
+						LocalPlayer:RequestStreamAroundAsync(Vector3.new(-6767.1, 1310.2, -10083.6), 8)
+					end)
+					ForceTeleportCFrame(CFrame.new(-6767.1, 1310.2 + 3, -10083.6), 4, myLoopId)
+					task.wait(1.8)
+				end
 
 				-- 2. Setelah summit di titik tersebut, baru TP ke portal merah (-6830.55, 1311.0, -9846.85)
 				if getgenv().AutoSummitRunning and getgenv().SummitLoopId == myLoopId then
 					pcall(function()
 						LocalPlayer:RequestStreamAroundAsync(Vector3.new(-6830.55, 1311.0, -9846.85), 8)
 					end)
-					ForceTeleportCFrame(CFrame.new(-6830.55, 1311.0 + 1.5, -9846.85), 5, myLoopId)
-					task.wait(0.8)
+					ForceTeleportCFrame(CFrame.new(-6830.55, 1311.0 + 1.5, -9846.85), 4, myLoopId)
+					task.wait(1.8)
 				end
 			end
 
-			task.wait(0.25)
+			task.wait(0.75)
 		else
 			SetPlatformStand(false)
 			task.wait(0.4)
