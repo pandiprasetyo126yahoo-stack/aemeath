@@ -666,8 +666,41 @@ local function TriggerSellToNpc()
 end
 
 ------------------------------------------------------------------
--- INVENTORY & AUTO TRADE UTILITIES (RARITY PRIORITY + DEDUPE)
+-- INVENTORY & AUTO TRADE UTILITIES (FIXED MULTI-TRADE + RARITY)
 ------------------------------------------------------------------
+local TradeSessionActive = false
+local LastAddBatchTime = 0
+local TradeAddCooldown = 1.5
+local MaxItemsPerTrade = math.huge -- ganti mis. 9 jika game membatasi slot
+local AddedTradeUUIDs = {}
+local SessionAddedCount = 0
+local LastTradeInvSnapshot = ""
+
+local function ResetTradeCache()
+	table.clear(AddedTradeUUIDs)
+	LastTradeInvSnapshot = ""
+	LastAddBatchTime = 0
+	SessionAddedCount = 0
+end
+
+local function NormalizeRarity(r)
+	r = string.lower(tostring(r or ""))
+	r = string.gsub(r, "^%s*(.-)%s*$", "%1")
+	return r
+end
+
+local RarityPriority = {
+	["aether"] = 9,
+	["forgotten"] = 8,
+	["secret"] = 7,
+	["mythical"] = 6,
+	["legendary"] = 5,
+	["epic"] = 4,
+	["rare"] = 3,
+	["uncommon"] = 2,
+	["common"] = 1
+}
+
 local function GetServerFishData()
 	local fishDataList = {}
 	pcall(function()
@@ -676,16 +709,19 @@ local function GetServerFishData()
 			and ReplicatedStorage.Remote.Inventaris:FindFirstChild("AmbilSemua")
 		if ambilSemuaRemote then
 			local ok, res = pcall(function() return {ambilSemuaRemote:InvokeServer()} end)
-			if ok and res and type(res[1]) == "table" then
+			if ok and type(res) == "table" and type(res[1]) == "table" then
 				for _, fish in ipairs(res[1]) do
-					if type(fish) == "table" and (fish.uid or fish.UUID) then
-						table.insert(fishDataList, {
-							UUID = tostring(fish.uid or fish.UUID),
-							Name = tostring(fish.nama or fish.Name or ""),
-							Rarity = tostring(fish.rarity or fish.Rarity or ""),
-							Mutation = tostring(fish.mutasi or fish.Mutation or ""),
-							IsFavorited = fish.favorit or fish.IsFavorit or fish.IsFavorite or false
-						})
+					if type(fish) == "table" then
+						local uid = fish.uid or fish.UUID or fish.id or fish.Id
+						if uid then
+							table.insert(fishDataList, {
+								UUID = tostring(uid),
+								Name = tostring(fish.nama or fish.Name or ""),
+								Rarity = NormalizeRarity(fish.rarity or fish.Rarity or ""),
+								Mutation = tostring(fish.mutasi or fish.Mutation or ""),
+								IsFavorited = (fish.favorit or fish.IsFavorit or fish.IsFavorite) == true
+							})
+						end
 					end
 				end
 			end
@@ -705,61 +741,91 @@ local function GetTradeRemote(actionName)
 	return res
 end
 
-local RarityPriority = {
-	["aether"] = 9,
-	["forgotten"] = 8,
-	["secret"] = 7,
-	["mythical"] = 6,
-	["legendary"] = 5,
-	["epic"] = 4,
-	["rare"] = 3,
-	["uncommon"] = 2,
-	["common"] = 1
-}
-
-local AddedTradeUUIDs = {}
-local LastTradeInvCount = -1
-
-local function ResetTradeCache()
-	table.clear(AddedTradeUUIDs)
-	LastTradeInvCount = -1
-end
-
-local function AutoAddAllFishToTrade(force)
+local function IsTradeWindowOpen()
+	local open = false
 	pcall(function()
-		local tradeRemote = GetTradeRemote("AddItem") or GetTradeRemote("AddFish") or GetTradeRemote("TambahItem")
-		if not tradeRemote then return end
-
-		local serverData = GetServerFishData()
-		if #serverData == 0 then
-			ResetTradeCache()
-			return
-		end
-
-		if #serverData ~= LastTradeInvCount then
-			ResetTradeCache()
-			LastTradeInvCount = #serverData
-		end
-
-		table.sort(serverData, function(a, b)
-			local rankA = RarityPriority[string.lower(a.Rarity)] or 0
-			local rankB = RarityPriority[string.lower(b.Rarity)] or 0
-			return rankA > rankB
-		end)
-
-		for _, fish in ipairs(serverData) do
-			if not IsAlive() then break end
-			if force or not AddedTradeUUIDs[fish.UUID] then
-				if tradeRemote:IsA("RemoteEvent") then
-					tradeRemote:FireServer(fish.UUID)
-				elseif tradeRemote:IsA("RemoteFunction") then
-					tradeRemote:InvokeServer(fish.UUID)
+		local hub = PlayerGui:FindFirstChild("TyoHub")
+		for _, g in ipairs(PlayerGui:GetDescendants()) do
+			if (g:IsA("Frame") or g:IsA("ScrollingFrame")) and g.Visible and not (hub and g:IsDescendantOf(hub)) then
+				local n = string.lower(g.Name)
+				local sizeOk = (g.AbsoluteSize.X >= 180 and g.AbsoluteSize.Y >= 140)
+				if sizeOk and string.find(n, "trade") and (string.find(n, "main") or string.find(n, "window") or string.find(n, "frame") or string.find(n, "ui")) then
+					open = true
+					break
 				end
-				AddedTradeUUIDs[fish.UUID] = true
-				task.wait(0.05)
 			end
 		end
 	end)
+	return open
+end
+
+local function BuildTradeableSnapshot(list)
+	local ids = {}
+	for _, f in ipairs(list) do
+		if not f.IsFavorited then
+			table.insert(ids, f.UUID)
+		end
+	end
+	table.sort(ids)
+	return table.concat(ids, "|")
+end
+
+local function SafeFireOrInvoke(remote, ...)
+	if not remote then return false end
+	local args = { ... }
+	local ok = pcall(function()
+		if remote:IsA("RemoteEvent") then
+			remote:FireServer(table.unpack(args))
+		elseif remote:IsA("RemoteFunction") then
+			remote:InvokeServer(table.unpack(args))
+		end
+	end)
+	return ok
+end
+
+local function AutoAddAllFishToTrade(force)
+	local tradeRemote = GetTradeRemote("AddItem") or GetTradeRemote("AddFish") or GetTradeRemote("TambahItem")
+	if not tradeRemote then return end
+
+	local serverData = GetServerFishData()
+	if #serverData == 0 then
+		ResetTradeCache()
+		return
+	end
+
+	local snap = BuildTradeableSnapshot(serverData)
+	if snap ~= LastTradeInvSnapshot then
+		table.clear(AddedTradeUUIDs)
+		LastTradeInvSnapshot = snap
+	end
+
+	table.sort(serverData, function(a, b)
+		local rankA = RarityPriority[a.Rarity] or 0
+		local rankB = RarityPriority[b.Rarity] or 0
+		if rankA ~= rankB then
+			return rankA > rankB
+		end
+		return a.UUID < b.UUID
+	end)
+
+	local addedCount = 0
+	for _, fish in ipairs(serverData) do
+		if not IsAlive() or SessionAddedCount >= MaxItemsPerTrade then
+			break
+		end
+		if not fish.IsFavorited and (force or not AddedTradeUUIDs[fish.UUID]) then
+			if SafeFireOrInvoke(tradeRemote, fish.UUID) then
+				AddedTradeUUIDs[fish.UUID] = true
+				SessionAddedCount += 1
+				addedCount += 1
+				task.wait(0.12)
+			end
+		end
+	end
+
+	if addedCount > 0 then
+		LastAddBatchTime = tick()
+	end
 end
 
 local function SendTradeRequestToTarget()
@@ -769,13 +835,7 @@ local function SendTradeRequestToTarget()
 		local targetPlayer = Players:FindFirstChild(targetName)
 		if targetPlayer then
 			local reqRemote = GetTradeRemote("Request") or GetTradeRemote("SendRequest") or GetTradeRemote("KirimRequest")
-			if reqRemote then
-				if reqRemote:IsA("RemoteEvent") then
-					reqRemote:FireServer(targetPlayer)
-				elseif reqRemote:IsA("RemoteFunction") then
-					reqRemote:InvokeServer(targetPlayer)
-				end
-			end
+			SafeFireOrInvoke(reqRemote, targetPlayer)
 		end
 	end)
 end
@@ -805,38 +865,65 @@ local function ClickGuiButtonByName(targetNames)
 end
 
 task.spawn(function()
+	local lastReadyConfirmTick = 0
+	local lastReadyFiredAt = 0
+	local readyToConfirmGap = 0.4
+
 	while IsAlive() do
-		pcall(function()
-			local cfg = getgenv().TyoConfig
-			if cfg.AutoAddAllFishTrade then
+		local cfg = getgenv().TyoConfig
+		if type(cfg) == "table" then
+			local isOpen = IsTradeWindowOpen()
+
+			-- Deteksi transisi trade ke-2, ke-3, dst.
+			if isOpen and not TradeSessionActive then
+				TradeSessionActive = true
+				ResetTradeCache()
+				lastReadyConfirmTick = 0
+				lastReadyFiredAt = 0
+				task.wait(0.35)
+			elseif not isOpen and TradeSessionActive then
+				TradeSessionActive = false
+				ResetTradeCache()
+				lastReadyConfirmTick = 0
+				lastReadyFiredAt = 0
+			end
+
+			if cfg.AutoAddAllFishTrade and isOpen and (tick() - LastAddBatchTime >= TradeAddCooldown) then
 				AutoAddAllFishToTrade(false)
 			end
-			if cfg.AutoReadyTrade then
-				ClickGuiButtonByName({"siap", "ready"})
-				local readyRemote = GetTradeRemote("Ready") or GetTradeRemote("Siap") or GetTradeRemote("SetReady")
-				if readyRemote then
-					if readyRemote:IsA("RemoteEvent") then readyRemote:FireServer(true)
-					elseif readyRemote:IsA("RemoteFunction") then readyRemote:InvokeServer(true) end
+
+			-- Auto Siap & Auto Confirm aktif terus tiap 2 detik (Siap dulu -> Confirm)
+			local now = tick()
+			if isOpen and (cfg.AutoReadyTrade or cfg.AutoConfirmTrade) and (now - lastReadyConfirmTick >= 2) then
+				lastReadyConfirmTick = now
+
+				if cfg.AutoReadyTrade then
+					pcall(function() ClickGuiButtonByName({ "siap", "ready" }) end)
+					local readyRemote = GetTradeRemote("Ready") or GetTradeRemote("Siap") or GetTradeRemote("SetReady")
+					SafeFireOrInvoke(readyRemote, true)
+					lastReadyFiredAt = tick()
+				end
+
+				if cfg.AutoConfirmTrade then
+					if cfg.AutoReadyTrade and lastReadyFiredAt > 0 then
+						local waitLeft = readyToConfirmGap - (tick() - lastReadyFiredAt)
+						if waitLeft > 0 then
+							task.wait(waitLeft)
+						end
+					end
+					pcall(function() ClickGuiButtonByName({ "konfirmasi", "confirm", "ok", "yes" }) end)
+					local confirmRemote = GetTradeRemote("Confirm") or GetTradeRemote("Konfirmasi") or GetTradeRemote("SetConfirm")
+					SafeFireOrInvoke(confirmRemote)
 				end
 			end
-			if cfg.AutoConfirmTrade then
-				ClickGuiButtonByName({"konfirmasi", "confirm", "ok", "yes"})
-				local confirmRemote = GetTradeRemote("Confirm") or GetTradeRemote("Konfirmasi") or GetTradeRemote("SetConfirm")
-				if confirmRemote then
-					if confirmRemote:IsA("RemoteEvent") then confirmRemote:FireServer()
-					elseif confirmRemote:IsA("RemoteFunction") then confirmRemote:InvokeServer() end
-				end
-			end
+
 			if cfg.AutoAcceptTrade then
-				ClickGuiButtonByName({"terima", "accept", "yes"})
+				pcall(function() ClickGuiButtonByName({ "terima", "accept", "yes" }) end)
 				local acceptRemote = GetTradeRemote("Accept") or GetTradeRemote("TerimaTrade")
-				if acceptRemote then
-					if acceptRemote:IsA("RemoteEvent") then acceptRemote:FireServer()
-					elseif acceptRemote:IsA("RemoteFunction") then acceptRemote:InvokeServer() end
-				end
+				SafeFireOrInvoke(acceptRemote)
 			end
-		end)
-		task.wait(0.8)
+		end
+		task.wait(0.5)
 	end
 end)
 
