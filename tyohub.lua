@@ -1,32 +1,26 @@
 -- ==============================================================================
 -- TYO HUB V3 (AEMEATH WUTHERING WAVES EDITION) | NO-KEY & MULTI-DEVICE
 -- MAP: MOUNT SOREYA UPDATE (EXTREME POTATO & MINIMAL RENDER DISTANCE)
--- UPDATED: Summit spot after CP20 set to (-6767.1, 1310.2, -10083.6),
---          then TP to red portal (-6830.55, 1311.0, -9846.85)
---          + AUTO SCALE UI SESUAI UKURAN LAYAR / SPLIT SCREEN
---          + SPOT MANCING DANAU UPDATED (-9545.5, 873.5, -10379.8)
---          + CP15 RESTORED TO ORIGINAL COORDINATE
---          + SAFER SUMMIT PACING TO REDUCE ERROR 267 KICKS
+-- + AUTO TRADE (RARITY PRIORITY + DEDUPE + READY/CONFIRM/ACCEPT)
+-- + NO AUTO-RECONNECT (AFK SAFE) + CLEAN LOOPS/CONNS/FPS/UI
 -- ==============================================================================
 if not game:IsLoaded() then
 	game.Loaded:Wait()
 end
 
-if getgenv().TyoHubV3Loaded then
-	warn("[TyoHub V3] Sudah berjalan.")
-	return
+getgenv().TyoHubRunId = (getgenv().TyoHubRunId or 0) + 1
+local HUB_RUN_ID = getgenv().TyoHubRunId
+
+if type(getgenv().TyoHubCleanup) == "function" then
+	pcall(getgenv().TyoHubCleanup)
 end
-getgenv().TyoHubV3Loaded = true
 
 local HttpService = game:GetService("HttpService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local VirtualUser = game:GetService("VirtualUser")
 local VirtualInputManager = game:GetService("VirtualInputManager")
-local CoreGui = game:GetService("CoreGui")
 local UIS = game:GetService("UserInputService")
-local RunService = game:GetService("RunService")
-local TeleportService = game:GetService("TeleportService")
 local Stats = game:GetService("Stats")
 local Lighting = game:GetService("Lighting")
 local Workspace = game:GetService("Workspace")
@@ -34,16 +28,64 @@ local LocalPlayer = Players.LocalPlayer
 local PlayerGui = LocalPlayer:WaitForChild("PlayerGui")
 
 ------------------------------------------------------------------
--- STAT TRACKER GLOBAL VARIABLES
+-- CONNECTION & LIFECYCLE MANAGER
 ------------------------------------------------------------------
-getgenv().TotalFishCaught = 0
-getgenv().SessionStartTime = os.time()
+local Connections = {}
+local function TrackConn(conn)
+	if conn then
+		table.insert(Connections, conn)
+	end
+	return conn
+end
+
+local function IsAlive()
+	return getgenv().TyoHubRunId == HUB_RUN_ID
+end
+
+getgenv().TyoHubCleanup = function()
+	getgenv().AutoFishingEventRunning = false
+	getgenv().SmartAutoFishTpEnabled = false
+	getgenv().AutoSellRunning = false
+	getgenv().AutoSummitRunning = false
+	getgenv().LoopSpotEnabled = false
+	getgenv().AutoDetectCoreEvent = false
+	getgenv().FishLoopId = (getgenv().FishLoopId or 0) + 1
+	getgenv().SummitLoopId = (getgenv().SummitLoopId or 0) + 1
+
+	for i = #Connections, 1, -1 do
+		local c = Connections[i]
+		Connections[i] = nil
+		pcall(function()
+			if c and c.Connected then
+				c:Disconnect()
+			end
+		end)
+	end
+
+	pcall(function()
+		local hum = LocalPlayer.Character and LocalPlayer.Character:FindFirstChildOfClass("Humanoid")
+		if hum then hum.PlatformStand = false end
+	end)
+end
 
 ------------------------------------------------------------------
--- CONFIGURATION & FILE SAVE SYSTEM (AUTO SAVE & AUTO LOAD FIXED)
+-- STAT TRACKER GLOBAL VARIABLES
+------------------------------------------------------------------
+getgenv().TotalFishCaught = getgenv().TotalFishCaught or 0
+getgenv().SessionStartTime = getgenv().SessionStartTime or os.time()
+
+------------------------------------------------------------------
+-- CONFIGURATION & FILE SAVE SYSTEM
 ------------------------------------------------------------------
 local SAFE_NAME = tostring(LocalPlayer.UserId or LocalPlayer.Name)
 local CONFIG_FILE = "AemeathHubV3_Config_" .. SAFE_NAME .. ".json"
+
+local SPOT_NAMES = {
+	"Spot Mancing Jembatan",
+	"Spot Mancing Core",
+	"Spot Mancing Ikan Anomali",
+	"Spot Mancing Danau"
+}
 
 getgenv().TyoConfig = {
 	BiteDelay = "0.5",
@@ -57,6 +99,10 @@ getgenv().TyoConfig = {
 	AutoSaveEnabled = true,
 	AutoLoadEnabled = true,
 	ShowCoordUnderTitle = false,
+	AutoReadyTrade = true,
+	AutoConfirmTrade = true,
+	AutoAcceptTrade = true,
+	AutoAddAllFishTrade = false,
 	SpotLoopConfig = {
 		["Spot Mancing Jembatan"] = { Enabled = false, Timer = "10" },
 		["Spot Mancing Core"] = { Enabled = false, Timer = "10" },
@@ -71,9 +117,13 @@ local function EnsureSpotLoopDefaults()
 	if type(getgenv().SpotLoopConfig) ~= "table" then
 		getgenv().SpotLoopConfig = {}
 	end
-	for _, sName in ipairs({"Spot Mancing Jembatan", "Spot Mancing Core", "Spot Mancing Ikan Anomali", "Spot Mancing Danau"}) do
-		if type(getgenv().SpotLoopConfig[sName]) ~= "table" then
+	for _, sName in ipairs(SPOT_NAMES) do
+		local entry = getgenv().SpotLoopConfig[sName]
+		if type(entry) ~= "table" then
 			getgenv().SpotLoopConfig[sName] = { Enabled = false, Timer = "10" }
+		else
+			entry.Enabled = entry.Enabled == true
+			entry.Timer = tostring(entry.Timer or "10")
 		end
 	end
 	getgenv().TyoConfig.SpotLoopConfig = getgenv().SpotLoopConfig
@@ -117,9 +167,10 @@ if getgenv().TyoConfig.AutoLoadEnabled then
 end
 
 task.spawn(function()
-	while true do
+	while IsAlive() do
 		task.wait(30)
-		if getgenv().TyoConfig.AutoSaveEnabled then
+		if not IsAlive() then break end
+		if getgenv().TyoConfig and getgenv().TyoConfig.AutoSaveEnabled then
 			SaveConfig()
 		end
 	end
@@ -139,6 +190,10 @@ local function ResetConfig()
 			AutoSaveEnabled = true,
 			AutoLoadEnabled = true,
 			ShowCoordUnderTitle = false,
+			AutoReadyTrade = true,
+			AutoConfirmTrade = true,
+			AutoAcceptTrade = true,
+			AutoAddAllFishTrade = false,
 			SpotLoopConfig = {
 				["Spot Mancing Jembatan"] = { Enabled = false, Timer = "10" },
 				["Spot Mancing Core"] = { Enabled = false, Timer = "10" },
@@ -147,6 +202,7 @@ local function ResetConfig()
 			}
 		}
 		getgenv().SpotLoopConfig = getgenv().TyoConfig.SpotLoopConfig
+		EnsureSpotLoopDefaults()
 		getgenv().SelectedFishingSpot = "Spot Mancing Jembatan"
 		if delfile and isfile and isfile(CONFIG_FILE) then
 			delfile(CONFIG_FILE)
@@ -155,8 +211,12 @@ local function ResetConfig()
 end
 
 ------------------------------------------------------------------
--- DISCORD WEBHOOK SYSTEM (SERVER-WIDE CUTSCENE BROADCAST)
+-- DISCORD WEBHOOK SYSTEM
 ------------------------------------------------------------------
+local function GetHttpRequestFunc()
+	return (syn and syn.request) or (http and http.request) or request or (fluxus and fluxus.request)
+end
+
 local function SendServerWideWebhook(playerName, catchType, position)
 	pcall(function()
 		if not getgenv().TyoConfig.WebhookEnabled then return end
@@ -167,7 +227,7 @@ local function SendServerWideWebhook(playerName, catchType, position)
 		local targetPlayer = tostring(playerName or "Unknown Player")
 
 		if string.find(typeLower, "secret") or string.find(typeLower, "forgotten") or string.find(typeLower, "core") or string.find(typeLower, "catch") or string.find(typeLower, "aether") then
-			local requestFunc = (syn and syn.request) or (http and http.request) or request or (fluxus and fluxus.request)
+			local requestFunc = GetHttpRequestFunc()
 			if not requestFunc then return end
 
 			local embedTitle = "👑 Aemeath Wuthering Waves Hub V3 - Mount Soreya Rare Catch Tracker!"
@@ -214,10 +274,11 @@ task.spawn(function()
 	pcall(function()
 		local CutsceneBroadcastRemote = ReplicatedStorage:FindFirstChild("CutsceneBroadcast")
 		if CutsceneBroadcastRemote and CutsceneBroadcastRemote:IsA("RemoteEvent") then
-			CutsceneBroadcastRemote.OnClientEvent:Connect(function(catchType, position, targetPlayer)
+			TrackConn(CutsceneBroadcastRemote.OnClientEvent:Connect(function(catchType, position, targetPlayer)
+				if not IsAlive() then return end
 				local playerName = targetPlayer and targetPlayer.Name or "Unknown Player"
 				SendServerWideWebhook(playerName, catchType, position)
-			end)
+			end))
 		end
 	end)
 end)
@@ -226,10 +287,11 @@ end)
 -- REAL-TIME CATCH MONITOR & STATS COUNTER
 ------------------------------------------------------------------
 local hookedRemotes = {}
-local function ProcessNotifyClient(actionType, fishDataArg)
+local function ProcessNotifyClient(actionType)
+	if not IsAlive() then return end
 	if actionType == "GotFish" then
 		pcall(function()
-			getgenv().TotalFishCaught = getgenv().TotalFishCaught + 1
+			getgenv().TotalFishCaught = (getgenv().TotalFishCaught or 0) + 1
 		end)
 	end
 end
@@ -237,7 +299,7 @@ end
 local function AttachNotifyHook(remote)
 	if remote and remote:IsA("RemoteEvent") and not hookedRemotes[remote] then
 		hookedRemotes[remote] = true
-		remote.OnClientEvent:Connect(ProcessNotifyClient)
+		TrackConn(remote.OnClientEvent:Connect(ProcessNotifyClient))
 	end
 end
 
@@ -253,28 +315,32 @@ end
 local function ListenToFishCatch()
 	pcall(function()
 		ScanContainerForNotify(ReplicatedStorage)
-		ReplicatedStorage.DescendantAdded:Connect(function(v)
+		TrackConn(ReplicatedStorage.DescendantAdded:Connect(function(v)
+			if not IsAlive() then return end
 			if v:IsA("RemoteEvent") and v.Name == "NotifyClient" then
 				AttachNotifyHook(v)
 			end
-		end)
+		end))
 		local function ScanCharacter(char)
 			if not char then return end
 			ScanContainerForNotify(char)
-			char.DescendantAdded:Connect(function(v)
+			TrackConn(char.DescendantAdded:Connect(function(v)
+				if not IsAlive() then return end
 				if v:IsA("RemoteEvent") and v.Name == "NotifyClient" then
 					AttachNotifyHook(v)
 				end
-			end)
+			end))
 		end
 		if LocalPlayer.Character then ScanCharacter(LocalPlayer.Character) end
-		LocalPlayer.CharacterAdded:Connect(ScanCharacter)
+		TrackConn(LocalPlayer.CharacterAdded:Connect(function(char)
+			if IsAlive() then ScanCharacter(char) end
+		end))
 	end)
 end
 
 task.spawn(function()
 	task.wait(1)
-	ListenToFishCatch()
+	if IsAlive() then ListenToFishCatch() end
 end)
 
 ----------------------------------------------------
@@ -369,12 +435,12 @@ local function PerformTapClicker()
 end
 
 ------------------------------------------------------------------
--- ANTI-AFK & AUTO RECONNECT (FIXED)
+-- ANTI-AFK (NO AUTO-RECONNECT)
 ------------------------------------------------------------------
 getgenv().AntiAFKRunning = true
 
 local function TriggerAntiAFKPulse()
-	if not getgenv().AntiAFKRunning then return end
+	if not IsAlive() or not getgenv().AntiAFKRunning then return end
 	pcall(function()
 		VirtualUser:CaptureController()
 		local cam = Workspace.CurrentCamera
@@ -388,42 +454,22 @@ local function TriggerAntiAFKPulse()
 	end)
 end
 
-if not getgenv().TyoAntiAFKIdledConnected then
-	getgenv().TyoAntiAFKIdledConnected = true
-	LocalPlayer.Idled:Connect(function()
-		if getgenv().AntiAFKRunning then
-			pcall(function()
-				VirtualUser:CaptureController()
-				VirtualUser:ClickButton2(Vector2.new(0, 0), Workspace.CurrentCamera and Workspace.CurrentCamera.CFrame or CFrame.new())
-			end)
-		end
+TrackConn(LocalPlayer.Idled:Connect(function()
+	if not IsAlive() or not getgenv().AntiAFKRunning then return end
+	pcall(function()
+		VirtualUser:CaptureController()
+		VirtualUser:ClickButton2(Vector2.new(0, 0), Workspace.CurrentCamera and Workspace.CurrentCamera.CFrame or CFrame.new())
 	end)
-end
+end))
 
 task.spawn(function()
-	while true do
+	while IsAlive() do
 		task.wait(50)
+		if not IsAlive() then break end
 		if getgenv().AntiAFKRunning then
 			TriggerAntiAFKPulse()
 		end
 	end
-end)
-
-task.spawn(function()
-	pcall(function()
-		CoreGui.ChildAdded:Connect(function(child)
-			if child.Name == "ErrorPrompt" or child.Name == "DisconnectPrompt" then
-				getgenv().AutoSummitRunning = false
-				getgenv().SummitLoopId = (getgenv().SummitLoopId or 0) + 1
-				pcall(function()
-					local hum = LocalPlayer.Character and LocalPlayer.Character:FindFirstChildOfClass("Humanoid")
-					if hum then hum.PlatformStand = false end
-				end)
-				task.wait(2)
-				pcall(function() TeleportService:TeleportToPlaceInstance(game.PlaceId, game.JobId, LocalPlayer) end)
-			end
-		end)
-	end)
 end)
 
 -- GLOBAL STATES
@@ -439,9 +485,8 @@ getgenv().LoopSpotEnabled = false
 getgenv().HighJumpRunning = false
 getgenv().JumpPowerValue = 100
 
--- Auto Join Galatama
 task.spawn(function()
-	while true do
+	while IsAlive() do
 		if getgenv().AutoGalatamaRunning then
 			pcall(function()
 				local galatamaRemote = ReplicatedStorage:FindFirstChild("Remote")
@@ -530,17 +575,16 @@ local function RunAutoFishCycle(remoteFolder)
 		end)
 
 		local start = tick()
-		while not hooked and getgenv().AutoFishingEventRunning
+		while not hooked and IsAlive() and getgenv().AutoFishingEventRunning
 			and getgenv().TyoConfig.MinigameMode == "Instant" do
 			if tick() - start > 8 then break end
 			task.wait(0.05)
 		end
 		if conn then conn:Disconnect() end
 
-		if hooked and getgenv().AutoFishingEventRunning
+		if hooked and IsAlive() and getgenv().AutoFishingEventRunning
 			and getgenv().TyoConfig.MinigameMode == "Instant" then
 			task.wait(tonumber(getgenv().TyoConfig.BiteDelay) or 0.5)
-
 			if getgenv().TyoConfig.MinigameMode ~= "Instant" then return end
 
 			local tandaSeruRemote = remoteFolder:FindFirstChild("TandaSeruBersama")
@@ -568,7 +612,7 @@ local function StartFishingLoop()
 	local myId = getgenv().FishLoopId
 	task.spawn(function()
 		local lastAuto, clickedGui, restored = 0, false, false
-		while getgenv().AutoFishingEventRunning and getgenv().FishLoopId == myId do
+		while IsAlive() and getgenv().AutoFishingEventRunning and getgenv().FishLoopId == myId do
 			local mode = getgenv().TyoConfig.MinigameMode or "Legit"
 			AutoEquipRod()
 			if mode == "Legit" then
@@ -586,7 +630,7 @@ local function StartFishingLoop()
 					end
 				end
 				PerformTapClicker()
-				task.wait(tonumber(getgenv().TyoConfig.TapDelay) or 0.12)
+				task.wait(math.max(tonumber(getgenv().TyoConfig.TapDelay) or 0.12, 0.04))
 			else
 				restored = false
 				pcall(function()
@@ -597,7 +641,7 @@ local function StartFishingLoop()
 				task.wait(0.1)
 			end
 		end
-		if getgenv().FishLoopId == myId and (getgenv().TyoConfig.MinigameMode or "Legit") == "Legit" then
+		if IsAlive() and getgenv().FishLoopId == myId and (getgenv().TyoConfig.MinigameMode or "Legit") == "Legit" then
 			EnableGameAutoFishing(false)
 		end
 	end)
@@ -615,12 +659,190 @@ local function TriggerSellToNpc()
 		local jualSemua = mancing and mancing:FindFirstChild("JualSemua")
 		if jualSemua then jualSemua:InvokeServer() end
 		task.wait(0.8)
-		if getgenv().AutoFishingEventRunning then
+		if IsAlive() and getgenv().AutoFishingEventRunning and hrp.Parent then
 			hrp.CFrame = currentSpotCFrame
 		end
 	end)
 end
 
+------------------------------------------------------------------
+-- INVENTORY & AUTO TRADE UTILITIES (RARITY PRIORITY + DEDUPE)
+------------------------------------------------------------------
+local function GetServerFishData()
+	local fishDataList = {}
+	pcall(function()
+		local ambilSemuaRemote = ReplicatedStorage:FindFirstChild("Remote")
+			and ReplicatedStorage.Remote:FindFirstChild("Inventaris")
+			and ReplicatedStorage.Remote.Inventaris:FindFirstChild("AmbilSemua")
+		if ambilSemuaRemote then
+			local ok, res = pcall(function() return {ambilSemuaRemote:InvokeServer()} end)
+			if ok and res and type(res[1]) == "table" then
+				for _, fish in ipairs(res[1]) do
+					if type(fish) == "table" and (fish.uid or fish.UUID) then
+						table.insert(fishDataList, {
+							UUID = tostring(fish.uid or fish.UUID),
+							Name = tostring(fish.nama or fish.Name or ""),
+							Rarity = tostring(fish.rarity or fish.Rarity or ""),
+							Mutation = tostring(fish.mutasi or fish.Mutation or ""),
+							IsFavorited = fish.favorit or fish.IsFavorit or fish.IsFavorite or false
+						})
+					end
+				end
+			end
+		end
+	end)
+	return fishDataList
+end
+
+local function GetTradeRemote(actionName)
+	local res = nil
+	pcall(function()
+		local tradeFolder = ReplicatedStorage:FindFirstChild("Remote") and ReplicatedStorage.Remote:FindFirstChild("Trade")
+		if tradeFolder then
+			res = tradeFolder:FindFirstChild(actionName)
+		end
+	end)
+	return res
+end
+
+local RarityPriority = {
+	["aether"] = 9,
+	["forgotten"] = 8,
+	["secret"] = 7,
+	["mythical"] = 6,
+	["legendary"] = 5,
+	["epic"] = 4,
+	["rare"] = 3,
+	["uncommon"] = 2,
+	["common"] = 1
+}
+
+local AddedTradeUUIDs = {}
+local LastTradeInvCount = -1
+
+local function ResetTradeCache()
+	table.clear(AddedTradeUUIDs)
+	LastTradeInvCount = -1
+end
+
+local function AutoAddAllFishToTrade(force)
+	pcall(function()
+		local tradeRemote = GetTradeRemote("AddItem") or GetTradeRemote("AddFish") or GetTradeRemote("TambahItem")
+		if not tradeRemote then return end
+
+		local serverData = GetServerFishData()
+		if #serverData == 0 then
+			ResetTradeCache()
+			return
+		end
+
+		if #serverData ~= LastTradeInvCount then
+			ResetTradeCache()
+			LastTradeInvCount = #serverData
+		end
+
+		table.sort(serverData, function(a, b)
+			local rankA = RarityPriority[string.lower(a.Rarity)] or 0
+			local rankB = RarityPriority[string.lower(b.Rarity)] or 0
+			return rankA > rankB
+		end)
+
+		for _, fish in ipairs(serverData) do
+			if not IsAlive() then break end
+			if force or not AddedTradeUUIDs[fish.UUID] then
+				if tradeRemote:IsA("RemoteEvent") then
+					tradeRemote:FireServer(fish.UUID)
+				elseif tradeRemote:IsA("RemoteFunction") then
+					tradeRemote:InvokeServer(fish.UUID)
+				end
+				AddedTradeUUIDs[fish.UUID] = true
+				task.wait(0.05)
+			end
+		end
+	end)
+end
+
+local function SendTradeRequestToTarget()
+	pcall(function()
+		local targetName = getgenv().TyoConfig.SelectedTradeTarget
+		if not targetName or targetName == "" then return end
+		local targetPlayer = Players:FindFirstChild(targetName)
+		if targetPlayer then
+			local reqRemote = GetTradeRemote("Request") or GetTradeRemote("SendRequest") or GetTradeRemote("KirimRequest")
+			if reqRemote then
+				if reqRemote:IsA("RemoteEvent") then
+					reqRemote:FireServer(targetPlayer)
+				elseif reqRemote:IsA("RemoteFunction") then
+					reqRemote:InvokeServer(targetPlayer)
+				end
+			end
+		end
+	end)
+end
+
+local function ClickGuiButtonByName(targetNames)
+	pcall(function()
+		local hub = PlayerGui:FindFirstChild("TyoHub")
+		for _, guiObj in ipairs(PlayerGui:GetDescendants()) do
+			if (guiObj:IsA("TextButton") or guiObj:IsA("ImageButton")) and guiObj.Visible and not (hub and guiObj:IsDescendantOf(hub)) then
+				local textVal = guiObj:IsA("TextButton") and string.lower(guiObj.Text) or ""
+				local nameVal = string.lower(guiObj.Name)
+				for _, tName in ipairs(targetNames) do
+					local targetLower = string.lower(tName)
+					if string.find(textVal, targetLower) or string.find(nameVal, targetLower) then
+						if firesignal then
+							firesignal(guiObj.MouseButton1Click)
+							firesignal(guiObj.Activated)
+						elseif getconnections then
+							for _, c in ipairs(getconnections(guiObj.MouseButton1Click)) do c:Fire() end
+						end
+						return
+					end
+				end
+			end
+		end
+	end)
+end
+
+task.spawn(function()
+	while IsAlive() do
+		pcall(function()
+			local cfg = getgenv().TyoConfig
+			if cfg.AutoAddAllFishTrade then
+				AutoAddAllFishToTrade(false)
+			end
+			if cfg.AutoReadyTrade then
+				ClickGuiButtonByName({"siap", "ready"})
+				local readyRemote = GetTradeRemote("Ready") or GetTradeRemote("Siap") or GetTradeRemote("SetReady")
+				if readyRemote then
+					if readyRemote:IsA("RemoteEvent") then readyRemote:FireServer(true)
+					elseif readyRemote:IsA("RemoteFunction") then readyRemote:InvokeServer(true) end
+				end
+			end
+			if cfg.AutoConfirmTrade then
+				ClickGuiButtonByName({"konfirmasi", "confirm", "ok", "yes"})
+				local confirmRemote = GetTradeRemote("Confirm") or GetTradeRemote("Konfirmasi") or GetTradeRemote("SetConfirm")
+				if confirmRemote then
+					if confirmRemote:IsA("RemoteEvent") then confirmRemote:FireServer()
+					elseif confirmRemote:IsA("RemoteFunction") then confirmRemote:InvokeServer() end
+				end
+			end
+			if cfg.AutoAcceptTrade then
+				ClickGuiButtonByName({"terima", "accept", "yes"})
+				local acceptRemote = GetTradeRemote("Accept") or GetTradeRemote("TerimaTrade")
+				if acceptRemote then
+					if acceptRemote:IsA("RemoteEvent") then acceptRemote:FireServer()
+					elseif acceptRemote:IsA("RemoteFunction") then acceptRemote:InvokeServer() end
+				end
+			end
+		end)
+		task.wait(0.8)
+	end
+end)
+
+----------------------------------------------------
+-- GUI SETUP
+----------------------------------------------------
 pcall(function()
 	local oldGui = PlayerGui:FindFirstChild("TyoHub")
 	if oldGui then oldGui:Destroy() end
@@ -632,9 +854,6 @@ Gui.Parent = PlayerGui
 Gui.ResetOnSpawn = false
 Gui.DisplayOrder = 2147483647
 
-----------------------------------------------------
--- DRAGGABLE FUNCTION (SUPPORT UISCALE)
-----------------------------------------------------
 local function MakeDraggable(guiObject, handleObject)
 	handleObject = handleObject or guiObject
 	local dragging = false
@@ -657,7 +876,7 @@ local function MakeDraggable(guiObject, handleObject)
 		)
 	end
 
-	handleObject.InputBegan:Connect(function(input)
+	TrackConn(handleObject.InputBegan:Connect(function(input)
 		if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
 			dragging = true
 			isClick = true
@@ -665,34 +884,31 @@ local function MakeDraggable(guiObject, handleObject)
 			dragStart = input.Position
 			startPos = guiObject.Position
 
-			input.Changed:Connect(function()
+			TrackConn(input.Changed:Connect(function()
 				if input.UserInputState == Enum.UserInputState.End then
 					dragging = false
 				end
-			end)
+			end))
 		end
-	end)
+	end))
 
-	handleObject.InputChanged:Connect(function(input)
+	TrackConn(handleObject.InputChanged:Connect(function(input)
 		if input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch then
 			dragInput = input
 		end
-	end)
+	end))
 
-	UIS.InputChanged:Connect(function(input)
+	TrackConn(UIS.InputChanged:Connect(function(input)
 		if input == dragInput and dragging then
 			update(input)
 		end
-	end)
+	end))
 
 	return function()
 		return isClick and (tick() - clickTimeStart < 0.35)
 	end
 end
 
-----------------------------------------------------
--- COORDINATE DISPLAY UNDER TITLE ICON (TOGGLEABLE)
-----------------------------------------------------
 local TitleCoordFrame = Instance.new("Frame")
 TitleCoordFrame.Name = "TitleCoordHud"
 TitleCoordFrame.Parent = Gui
@@ -727,7 +943,7 @@ TitleCoordLabel.ZIndex = 2147483641
 MakeDraggable(TitleCoordFrame, TitleCoordLabel)
 
 task.spawn(function()
-	while true do
+	while IsAlive() do
 		if TitleCoordFrame.Visible then
 			pcall(function()
 				local hrp = LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("HumanoidRootPart")
@@ -739,13 +955,10 @@ task.spawn(function()
 				end
 			end)
 		end
-		task.wait(0.1)
+		task.wait(0.2)
 	end
 end)
 
-----------------------------------------------------
--- MAIN HUB UI
-----------------------------------------------------
 local Main = Instance.new("ImageLabel")
 Main.Parent = Gui
 Main.Visible = true
@@ -768,36 +981,33 @@ MainStroke.Parent = Main
 MainStroke.Color = Color3.fromRGB(80, 150, 255)
 MainStroke.Thickness = 1.5
 
--- ==========================================
--- AUTO SCALE UI SESUAI UKURAN LAYAR / SPLIT
--- ==========================================
 local MainScale = Instance.new("UIScale")
 MainScale.Parent = Main
 
+local CameraViewportConn = nil
 local function UpdateUIScale()
+	if not IsAlive() then return end
 	local cam = Workspace.CurrentCamera
 	if not cam then return end
 	local vp = cam.ViewportSize
 	if vp.X <= 0 or vp.Y <= 0 then return end
-
-	local scaleX = (vp.X * 0.88) / 560
-	local scaleY = (vp.Y * 0.85) / 330
-	local finalScale = math.min(scaleX, scaleY)
-
-	MainScale.Scale = math.clamp(finalScale, 0.45, 1.15)
+	MainScale.Scale = math.clamp(math.min((vp.X * 0.88) / 560, (vp.Y * 0.85) / 330), 0.45, 1.15)
 end
 
-UpdateUIScale()
-
-if Workspace.CurrentCamera then
-	Workspace.CurrentCamera:GetPropertyChangedSignal("ViewportSize"):Connect(UpdateUIScale)
-end
-Workspace:GetPropertyChangedSignal("CurrentCamera"):Connect(function()
-	if Workspace.CurrentCamera then
-		UpdateUIScale()
-		Workspace.CurrentCamera:GetPropertyChangedSignal("ViewportSize"):Connect(UpdateUIScale)
+local function BindCameraViewport()
+	if CameraViewportConn then
+		CameraViewportConn:Disconnect()
+		CameraViewportConn = nil
 	end
-end)
+	local cam = Workspace.CurrentCamera
+	if cam then
+		CameraViewportConn = TrackConn(cam:GetPropertyChangedSignal("ViewportSize"):Connect(UpdateUIScale))
+	end
+	UpdateUIScale()
+end
+
+BindCameraViewport()
+TrackConn(Workspace:GetPropertyChangedSignal("CurrentCamera"):Connect(BindCameraViewport))
 
 local TopBar = Instance.new("Frame")
 TopBar.Parent = Main
@@ -813,8 +1023,8 @@ MakeDraggable(Main, TopBar)
 
 local HubTitle = Instance.new("TextLabel")
 HubTitle.Parent = TopBar
-HubTitle.Position = UDim2.new(0, 15, 0, 0)
-HubTitle.Size = UDim2.new(0, 300, 1, 0)
+HubTitle.Position = UDim2.new(0, 14, 0, 0)
+HubTitle.Size = UDim2.new(0, 220, 1, 0)
 HubTitle.BackgroundTransparency = 1
 HubTitle.Text = "AEMEATH HUB <font color='#50A0FF'>V3</font>"
 HubTitle.RichText = true
@@ -826,8 +1036,8 @@ HubTitle.ZIndex = 12
 
 local ControlsFrame = Instance.new("Frame")
 ControlsFrame.Parent = TopBar
-ControlsFrame.Size = UDim2.new(0, 65, 1, 0)
-ControlsFrame.Position = UDim2.new(1, -70, 0, 0)
+ControlsFrame.Size = UDim2.new(0, 62, 1, 0)
+ControlsFrame.Position = UDim2.new(1, -68, 0, 0)
 ControlsFrame.BackgroundTransparency = 1
 ControlsFrame.ZIndex = 12
 
@@ -866,14 +1076,14 @@ local clsCorner = Instance.new("UICorner")
 clsCorner.CornerRadius = UDim.new(0, 6)
 clsCorner.Parent = CloseBtn
 
-CloseBtn.MouseButton1Click:Connect(function() Main.Visible = false end)
+TrackConn(CloseBtn.MouseButton1Click:Connect(function() Main.Visible = false end))
 
 local PingLabel = Instance.new("TextLabel")
 PingLabel.Parent = TopBar
-PingLabel.Size = UDim2.new(0, 120, 1, 0)
-PingLabel.Position = UDim2.new(1, -200, 0, 0)
+PingLabel.Size = UDim2.new(0, 110, 1, 0)
+PingLabel.Position = UDim2.new(1, -184, 0, 0)
 PingLabel.BackgroundTransparency = 1
-PingLabel.Text = "Ping: ... ms"
+PingLabel.Text = "📡 Ping: ... ms"
 PingLabel.TextColor3 = Color3.fromRGB(80, 255, 200)
 PingLabel.Font = Enum.Font.GothamBold
 PingLabel.TextSize = 11
@@ -881,12 +1091,12 @@ PingLabel.TextXAlignment = Enum.TextXAlignment.Right
 PingLabel.ZIndex = 12
 
 task.spawn(function()
-	while true do
+	while IsAlive() do
 		pcall(function()
 			local pingVal = math.floor(Stats.Network.ServerStatsItem["Data Ping"]:GetValue())
 			PingLabel.Text = "📡 Ping: " .. pingVal .. " ms"
 		end)
-		task.wait(1)
+		task.wait(1.5)
 	end
 end)
 
@@ -896,7 +1106,8 @@ Sidebar.Position = UDim2.new(0, 8, 0, 42)
 Sidebar.Size = UDim2.new(0, 135, 1, -50)
 Sidebar.BackgroundColor3 = Color3.fromRGB(16, 21, 35)
 Sidebar.BackgroundTransparency = 0.2
-Sidebar.CanvasSize = UDim2.new(0, 0, 2.0, 0)
+Sidebar.CanvasSize = UDim2.new(0, 0, 0, 0)
+Sidebar.AutomaticCanvasSize = Enum.AutomaticSize.Y
 Sidebar.ScrollBarThickness = 0
 Sidebar.ZIndex = 11
 
@@ -912,18 +1123,31 @@ SidebarLayout.HorizontalAlignment = Enum.HorizontalAlignment.Center
 local Content = Instance.new("Frame")
 Content.Parent = Main
 Content.Position = UDim2.new(0, 150, 0, 42)
-Content.Size = UDim2.new(1, -158, 1, -50)
+Content.Size = UDim2.new(1, -158, 1, -74)
 Content.BackgroundTransparency = 1
 Content.ZIndex = 11
 
+local StatPanel = Instance.new("Frame")
+StatPanel.Parent = Main
+StatPanel.Size = UDim2.new(1, -158, 0, 24)
+StatPanel.Position = UDim2.new(0, 150, 1, -28)
+StatPanel.BackgroundColor3 = Color3.fromRGB(16, 21, 35)
+StatPanel.BackgroundTransparency = 0.2
+StatPanel.BorderSizePixel = 0
+StatPanel.ZIndex = 11
+local stpCorner = Instance.new("UICorner")
+stpCorner.CornerRadius = UDim.new(0, 6)
+stpCorner.Parent = StatPanel
+
 local isMinimized = false
-MinimizeBtn.MouseButton1Click:Connect(function()
+TrackConn(MinimizeBtn.MouseButton1Click:Connect(function()
 	isMinimized = not isMinimized
 	MinimizeBtn.Text = isMinimized and "+" or "-"
-	Main:TweenSize(isMinimized and UDim2.new(0,560,0,35) or UDim2.new(0,560,0,330), Enum.EasingDirection.Out, Enum.EasingStyle.Quart, 0.2, true)
+	Main:TweenSize(isMinimized and UDim2.new(0, 560, 0, 36) or UDim2.new(0, 560, 0, 330), Enum.EasingDirection.Out, Enum.EasingStyle.Quart, 0.2, true)
 	Sidebar.Visible = not isMinimized
 	Content.Visible = not isMinimized
-end)
+	StatPanel.Visible = not isMinimized
+end))
 
 local navButtons = {}
 local pages = {}
@@ -967,7 +1191,8 @@ local function MakePage()
 	f.Size = UDim2.new(1, 0, 1, 0)
 	f.BackgroundTransparency = 1
 	f.Visible = false
-	f.CanvasSize = UDim2.new(0, 0, 6, 0)
+	f.CanvasSize = UDim2.new(0, 0, 0, 0)
+	f.AutomaticCanvasSize = Enum.AutomaticSize.Y
 	f.ScrollBarThickness = 3
 	f.ScrollBarImageColor3 = Color3.fromRGB(80, 150, 255)
 	f.ZIndex = 12
@@ -975,6 +1200,7 @@ local function MakePage()
 	local pad = Instance.new("UIPadding")
 	pad.Parent = f
 	pad.PaddingTop = UDim.new(0, 5)
+	pad.PaddingBottom = UDim.new(0, 14)
 
 	local l = Instance.new("UIListLayout")
 	l.Parent = f
@@ -992,7 +1218,7 @@ for _, name in ipairs(tabList) do
 	navButtons[name] = btn
 	pages[name] = page
 
-	btn.MouseButton1Click:Connect(function()
+	TrackConn(btn.MouseButton1Click:Connect(function()
 		for _, p in pairs(pages) do p.Visible = false end
 		for _, b in pairs(navButtons) do
 			b.BackgroundColor3 = Color3.fromRGB(22, 29, 48)
@@ -1003,7 +1229,7 @@ for _, name in ipairs(tabList) do
 		btn.BackgroundColor3 = Color3.fromRGB(35, 48, 78)
 		btn.TextColor3 = Color3.fromRGB(255, 255, 255)
 		if btn:FindFirstChild("Indicator") then btn.Indicator.Visible = true end
-	end)
+	end))
 end
 
 pages["Fishing & Sell"].Visible = true
@@ -1065,7 +1291,7 @@ local function AddToggle(parent, text, callback, initialValue)
 		knob.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
 	end
 
-	switchBg.MouseButton1Click:Connect(function()
+	TrackConn(switchBg.MouseButton1Click:Connect(function()
 		state = not state
 		if state then
 			knob:TweenPosition(UDim2.new(1, -16, 0.5, -7), Enum.EasingDirection.Out, Enum.EasingStyle.Quart, 0.15, true)
@@ -1077,7 +1303,7 @@ local function AddToggle(parent, text, callback, initialValue)
 			knob.BackgroundColor3 = Color3.fromRGB(130, 150, 180)
 		end
 		callback(state)
-	end)
+	end))
 end
 
 ----------------------------------------------------
@@ -1133,12 +1359,12 @@ DropLayout.Parent = DropContainer
 DropLayout.Padding = UDim.new(0, 4)
 
 local isDropOpen = false
-DropHeader.MouseButton1Click:Connect(function()
+TrackConn(DropHeader.MouseButton1Click:Connect(function()
 	isDropOpen = not isDropOpen
 	SpotDropdownFrame:TweenSize(isDropOpen and UDim2.new(1, -5, 0, 168) or UDim2.new(1, -5, 0, 36), Enum.EasingDirection.Out, Enum.EasingStyle.Quart, 0.2, true)
-end)
+end))
 
-for _, spotName in ipairs({"Spot Mancing Jembatan", "Spot Mancing Core", "Spot Mancing Ikan Anomali", "Spot Mancing Danau"}) do
+for _, spotName in ipairs(SPOT_NAMES) do
 	local optBtn = Instance.new("TextButton")
 	optBtn.Parent = DropContainer
 	optBtn.Size = UDim2.new(1, 0, 0, 28)
@@ -1154,14 +1380,14 @@ for _, spotName in ipairs({"Spot Mancing Jembatan", "Spot Mancing Core", "Spot M
 	obc.CornerRadius = UDim.new(0, 4)
 	obc.Parent = optBtn
 
-	optBtn.MouseButton1Click:Connect(function()
+	TrackConn(optBtn.MouseButton1Click:Connect(function()
 		getgenv().SelectedFishingSpot = spotName
 		getgenv().TyoConfig.SelectedSpot = spotName
 		SetSpotDisplay(spotName)
 		isDropOpen = false
 		SpotDropdownFrame:TweenSize(UDim2.new(1, -5, 0, 36), Enum.EasingDirection.Out, Enum.EasingStyle.Quart, 0.2, true)
 		SaveConfig()
-	end)
+	end))
 end
 
 local ModeDropdownFrame = Instance.new("Frame")
@@ -1198,10 +1424,10 @@ ModeDropLayout.Parent = ModeDropContainer
 ModeDropLayout.Padding = UDim.new(0, 4)
 
 local isModeDropOpen = false
-ModeDropHeader.MouseButton1Click:Connect(function()
+TrackConn(ModeDropHeader.MouseButton1Click:Connect(function()
 	isModeDropOpen = not isModeDropOpen
 	ModeDropdownFrame:TweenSize(isModeDropOpen and UDim2.new(1, -5, 0, 105) or UDim2.new(1, -5, 0, 36), Enum.EasingDirection.Out, Enum.EasingStyle.Quart, 0.2, true)
-end)
+end))
 
 local fishingModes = {
 	{ Name = "Legit Fishing (Auto Bawaan + Tap-Tap)", Value = "Legit" },
@@ -1224,7 +1450,7 @@ for _, modeData in ipairs(fishingModes) do
 	mobc.CornerRadius = UDim.new(0, 4)
 	mobc.Parent = mOptBtn
 
-	mOptBtn.MouseButton1Click:Connect(function()
+	TrackConn(mOptBtn.MouseButton1Click:Connect(function()
 		local oldMode = getgenv().TyoConfig.MinigameMode
 		getgenv().TyoConfig.MinigameMode = modeData.Value
 		ModeDropHeader.Text = " 🎮 Mode Fishing: " .. modeData.Value .. " 🔽"
@@ -1244,32 +1470,38 @@ for _, modeData in ipairs(fishingModes) do
 				end)
 				task.wait(0.4)
 				AutoEquipRod()
-				if wasRunning and getgenv().AutoFishingEventRunning then StartFishingLoop() end
+				if wasRunning and IsAlive() and getgenv().AutoFishingEventRunning then StartFishingLoop() end
 			end)
 		end
-	end)
+	end))
 end
 
 getgenv().SmartAutoFishTpEnabled = false
 getgenv().SmartAutoFishTpInterval = 1
 
+local function TeleportToSelectedSpot()
+	pcall(function()
+		local character = LocalPlayer.Character
+		local hrp = character and character:FindFirstChild("HumanoidRootPart")
+		local targetCFrame = FishingSpots[getgenv().SelectedFishingSpot or "Spot Mancing Jembatan"]
+		if hrp and targetCFrame then
+			hrp.CFrame = targetCFrame + Vector3.new(0, 5, 0)
+		end
+	end)
+end
+
 AddToggle(FishingPage, "Smart Auto Fishing + Teleport", function(v)
 	getgenv().SmartAutoFishTpEnabled = v
 	if v then
-		pcall(function()
-			local character = LocalPlayer.Character
-			local hrp = character and character:FindFirstChild("HumanoidRootPart")
-			local targetCFrame = FishingSpots[getgenv().SelectedFishingSpot or "Spot Mancing Jembatan"]
-			if hrp and targetCFrame then
-				hrp.CFrame = targetCFrame + Vector3.new(0, 5, 0)
-			end
-		end)
+		TeleportToSelectedSpot()
 		if not getgenv().AutoFishingEventRunning then
 			getgenv().AutoFishingEventRunning = true
 			StartFishingLoop()
 		end
 	else
 		getgenv().AutoFishingEventRunning = false
+		getgenv().FishLoopId = (getgenv().FishLoopId or 0) + 1
+		EnableGameAutoFishing(false)
 	end
 end)
 
@@ -1289,41 +1521,37 @@ local stipCorner = Instance.new("UICorner")
 stipCorner.CornerRadius = UDim.new(0, 6)
 stipCorner.Parent = SmartTpIntervalBox
 
-SmartTpIntervalBox.FocusLost:Connect(function()
+TrackConn(SmartTpIntervalBox.FocusLost:Connect(function()
 	local val = tonumber(SmartTpIntervalBox.Text)
 	if val and val > 0 then
 		getgenv().SmartAutoFishTpInterval = val
 	end
-end)
+end))
 
 task.spawn(function()
-	while true do
+	local lastTpTime = tick()
+	while IsAlive() do
 		task.wait(1)
 		if getgenv().SmartAutoFishTpEnabled then
-			pcall(function()
-				local intervalSec = (tonumber(getgenv().SmartAutoFishTpInterval) or 1) * 60
-				local startTime = tick()
-
-				while getgenv().SmartAutoFishTpEnabled and (tick() - startTime < intervalSec) do
-					task.wait(1)
-				end
-
-				if getgenv().SmartAutoFishTpEnabled then
-					local character = LocalPlayer.Character
-					local hrp = character and character:FindFirstChild("HumanoidRootPart")
-					local targetCFrame = FishingSpots[getgenv().SelectedFishingSpot or "Spot Mancing Jembatan"]
-					if hrp and targetCFrame then
-						hrp.CFrame = targetCFrame + Vector3.new(0, 5, 0)
-					end
-				end
-			end)
+			local intervalSec = math.max((tonumber(getgenv().SmartAutoFishTpInterval) or 1) * 60, 5)
+			if (tick() - lastTpTime) >= intervalSec then
+				TeleportToSelectedSpot()
+				lastTpTime = tick()
+			end
+		else
+			lastTpTime = tick()
 		end
 	end
 end)
 
 AddToggle(FishingPage, "Smart Auto Fishing (Di Tempat Saja)", function(v)
 	getgenv().AutoFishingEventRunning = v
-	if v then StartFishingLoop() end
+	if v then
+		StartFishingLoop()
+	else
+		getgenv().FishLoopId = (getgenv().FishLoopId or 0) + 1
+		EnableGameAutoFishing(false)
+	end
 end)
 
 local BiteDelayBox = Instance.new("TextBox")
@@ -1341,10 +1569,10 @@ BiteDelayBox.ZIndex = 13
 local bdCorner = Instance.new("UICorner")
 bdCorner.CornerRadius = UDim.new(0, 6)
 bdCorner.Parent = BiteDelayBox
-BiteDelayBox.FocusLost:Connect(function()
+TrackConn(BiteDelayBox.FocusLost:Connect(function()
 	getgenv().TyoConfig.BiteDelay = BiteDelayBox.Text
 	SaveConfig()
-end)
+end))
 
 local TapDelayBox = Instance.new("TextBox")
 TapDelayBox.Parent = FishingPage
@@ -1361,19 +1589,20 @@ TapDelayBox.ZIndex = 13
 local tdCorner = Instance.new("UICorner")
 tdCorner.CornerRadius = UDim.new(0, 6)
 tdCorner.Parent = TapDelayBox
-TapDelayBox.FocusLost:Connect(function()
+TrackConn(TapDelayBox.FocusLost:Connect(function()
 	getgenv().TyoConfig.TapDelay = TapDelayBox.Text
 	SaveConfig()
-end)
+end))
 
 AddToggle(FishingPage, "Auto Sell Timer ke NPC", function(v)
 	getgenv().AutoSellRunning = v
 	if v then
 		task.spawn(function()
 			local lastSellTime = tick()
-			while getgenv().AutoSellRunning do
+			while IsAlive() and getgenv().AutoSellRunning do
 				task.wait(1)
-				if ((tick() - lastSellTime) / 60) >= (tonumber(getgenv().TyoConfig.AutoSellTimer) or 5) then
+				local intervalMin = math.max(tonumber(getgenv().TyoConfig.AutoSellTimer) or 5, 0.1)
+				if ((tick() - lastSellTime) / 60) >= intervalMin then
 					TriggerSellToNpc()
 					lastSellTime = tick()
 				end
@@ -1397,10 +1626,10 @@ SellTimerBox.ZIndex = 13
 local stCorner = Instance.new("UICorner")
 stCorner.CornerRadius = UDim.new(0, 6)
 stCorner.Parent = SellTimerBox
-SellTimerBox.FocusLost:Connect(function()
+TrackConn(SellTimerBox.FocusLost:Connect(function()
 	getgenv().TyoConfig.AutoSellTimer = SellTimerBox.Text
 	SaveConfig()
-end)
+end))
 
 local TitleLoop = Instance.new("TextLabel")
 TitleLoop.Parent = FishingPage
@@ -1443,7 +1672,7 @@ local function CreateSpotTimerSetting(parent, spotName)
 	timeBox.Position = UDim2.new(0.7, 0, 0.5, -13)
 	timeBox.BackgroundColor3 = Color3.fromRGB(24, 32, 52)
 	timeBox.BackgroundTransparency = 0.2
-	timeBox.Text = getgenv().SpotLoopConfig[spotName].Timer
+	timeBox.Text = tostring(getgenv().SpotLoopConfig[spotName].Timer)
 	timeBox.PlaceholderText = "Menit"
 	timeBox.TextColor3 = Color3.fromRGB(80, 150, 255)
 	timeBox.Font = Enum.Font.GothamBold
@@ -1452,31 +1681,29 @@ local function CreateSpotTimerSetting(parent, spotName)
 	local tc = Instance.new("UICorner")
 	tc.CornerRadius = UDim.new(0, 4)
 	tc.Parent = timeBox
-	toggleBtn.MouseButton1Click:Connect(function()
+	TrackConn(toggleBtn.MouseButton1Click:Connect(function()
 		local cur = not getgenv().SpotLoopConfig[spotName].Enabled
 		getgenv().SpotLoopConfig[spotName].Enabled = cur
 		toggleBtn.Text = " " .. spotName .. (cur and " [ON]" or " [OFF]")
 		toggleBtn.TextColor3 = cur and Color3.fromRGB(80, 255, 200) or Color3.fromRGB(210, 225, 240)
 		SaveConfig()
-	end)
-	timeBox.FocusLost:Connect(function()
+	end))
+	TrackConn(timeBox.FocusLost:Connect(function()
 		getgenv().SpotLoopConfig[spotName].Timer = timeBox.Text
 		SaveConfig()
-	end)
+	end))
 end
 
-CreateSpotTimerSetting(FishingPage, "Spot Mancing Jembatan")
-CreateSpotTimerSetting(FishingPage, "Spot Mancing Core")
-CreateSpotTimerSetting(FishingPage, "Spot Mancing Ikan Anomali")
-CreateSpotTimerSetting(FishingPage, "Spot Mancing Danau")
+for _, spotName in ipairs(SPOT_NAMES) do
+	CreateSpotTimerSetting(FishingPage, spotName)
+end
 
 task.spawn(function()
-	local spotOrder = {"Spot Mancing Jembatan", "Spot Mancing Core", "Spot Mancing Ikan Anomali", "Spot Mancing Danau"}
-	while true do
+	while IsAlive() do
 		if getgenv().LoopSpotEnabled and not getgenv().AutoDetectCoreEvent then
-			for _, name in ipairs(spotOrder) do
+			for _, name in ipairs(SPOT_NAMES) do
 				local cfg = getgenv().SpotLoopConfig[name]
-				if getgenv().LoopSpotEnabled and cfg and cfg.Enabled then
+				if IsAlive() and getgenv().LoopSpotEnabled and cfg and cfg.Enabled then
 					getgenv().SelectedFishingSpot = name
 					SetSpotDisplay(name)
 					pcall(function()
@@ -1485,9 +1712,9 @@ task.spawn(function()
 						local targetCFrame = FishingSpots[name]
 						if hrp and targetCFrame then hrp.CFrame = targetCFrame + Vector3.new(0, 5, 0) end
 					end)
-					local duration = (tonumber(cfg.Timer) or 10) * 60
+					local duration = math.max((tonumber(cfg.Timer) or 10) * 60, 1)
 					local timerStart = tick()
-					while getgenv().LoopSpotEnabled and cfg.Enabled and (tick() - timerStart < duration) do
+					while IsAlive() and getgenv().LoopSpotEnabled and not getgenv().AutoDetectCoreEvent and cfg.Enabled and (tick() - timerStart < duration) do
 						task.wait(1)
 					end
 				end
@@ -1553,6 +1780,7 @@ TradeTargetContainer.Position = UDim2.new(0, 5, 0, 36)
 TradeTargetContainer.Size = UDim2.new(1, -10, 0, 110)
 TradeTargetContainer.BackgroundTransparency = 1
 TradeTargetContainer.CanvasSize = UDim2.new(0, 0, 0, 0)
+TradeTargetContainer.AutomaticCanvasSize = Enum.AutomaticSize.Y
 TradeTargetContainer.ScrollBarThickness = 3
 TradeTargetContainer.ZIndex = 14
 
@@ -1561,18 +1789,17 @@ TradeListLayout.Parent = TradeTargetContainer
 TradeListLayout.Padding = UDim.new(0, 4)
 TradeListLayout.SortOrder = Enum.SortOrder.LayoutOrder
 
-TradeListLayout:GetPropertyChangedSignal("AbsoluteContentSize"):Connect(function()
-	TradeTargetContainer.CanvasSize = UDim2.new(0, 0, 0, TradeListLayout.AbsoluteContentSize.Y + 10)
-end)
-
 local isTradeDropOpen = false
-TradeTargetHeader.MouseButton1Click:Connect(function()
+TrackConn(TradeTargetHeader.MouseButton1Click:Connect(function()
 	isTradeDropOpen = not isTradeDropOpen
 	TradeTargetDropFrame:TweenSize(isTradeDropOpen and UDim2.new(1, -5, 0, 150) or UDim2.new(1, -5, 0, 36), Enum.EasingDirection.Out, Enum.EasingStyle.Quart, 0.2, true)
-end)
+end))
 
 local function RefreshTradeTargets()
-	for _, child in ipairs(TradeTargetContainer:GetChildren()) do if child:IsA("TextButton") then child:Destroy() end end
+	if not IsAlive() then return end
+	for _, child in ipairs(TradeTargetContainer:GetChildren()) do
+		if child:IsA("TextButton") then child:Destroy() end
+	end
 	for _, plr in ipairs(Players:GetPlayers()) do
 		if plr ~= LocalPlayer then
 			local btn = Instance.new("TextButton")
@@ -1589,27 +1816,86 @@ local function RefreshTradeTargets()
 			local bc = Instance.new("UICorner")
 			bc.CornerRadius = UDim.new(0, 4)
 			bc.Parent = btn
-			btn.MouseButton1Click:Connect(function()
+			TrackConn(btn.MouseButton1Click:Connect(function()
 				getgenv().TyoConfig.SelectedTradeTarget = plr.Name
 				TradeTargetHeader.Text = " 🎯 Target Trade: " .. plr.Name .. " 🔽"
 				isTradeDropOpen = false
 				TradeTargetDropFrame:TweenSize(UDim2.new(1, -5, 0, 36), Enum.EasingDirection.Out, Enum.EasingStyle.Quart, 0.2, true)
 				SaveConfig()
-			end)
+			end))
 		end
 	end
 end
 
 RefreshTradeTargets()
-RefreshTradePlayersBtn.MouseButton1Click:Connect(function()
+TrackConn(RefreshTradePlayersBtn.MouseButton1Click:Connect(function()
 	RefreshTradeTargets()
 	RefreshTradePlayersBtn.Text = "✅ Daftar Player Diperbarui!"
 	task.wait(1)
-	RefreshTradePlayersBtn.Text = "🔄 Refresh Player di Trade"
-end)
+	if IsAlive() then RefreshTradePlayersBtn.Text = "🔄 Refresh Player di Trade" end
+end))
+TrackConn(Players.PlayerAdded:Connect(RefreshTradeTargets))
+TrackConn(Players.PlayerRemoving:Connect(RefreshTradeTargets))
 
-Players.PlayerAdded:Connect(RefreshTradeTargets)
-Players.PlayerRemoving:Connect(RefreshTradeTargets)
+AddToggle(TradePage, "Auto Add All Ikan (Prioritas Rarity)", function(v)
+	getgenv().TyoConfig.AutoAddAllFishTrade = v
+	ResetTradeCache()
+	SaveConfig()
+end, getgenv().TyoConfig.AutoAddAllFishTrade)
+
+local AddAllTradeBtn = Instance.new("TextButton")
+AddAllTradeBtn.Parent = TradePage
+AddAllTradeBtn.Size = UDim2.new(1, -5, 0, 34)
+AddAllTradeBtn.BackgroundColor3 = Color3.fromRGB(80, 150, 255)
+AddAllTradeBtn.Text = "📦 Manual Add All Ikan ke Trade"
+AddAllTradeBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+AddAllTradeBtn.Font = Enum.Font.GothamBold
+AddAllTradeBtn.TextSize = 11
+AddAllTradeBtn.ZIndex = 13
+local aatc = Instance.new("UICorner")
+aatc.CornerRadius = UDim.new(0, 6)
+aatc.Parent = AddAllTradeBtn
+TrackConn(AddAllTradeBtn.MouseButton1Click:Connect(function()
+	ResetTradeCache()
+	AutoAddAllFishToTrade(true)
+	AddAllTradeBtn.Text = "✅ Ikan Ditambahkan!"
+	task.wait(1)
+	if IsAlive() then AddAllTradeBtn.Text = "📦 Manual Add All Ikan ke Trade" end
+end))
+
+AddToggle(TradePage, "Auto Siap (Ready Trade)", function(v)
+	getgenv().TyoConfig.AutoReadyTrade = v
+	SaveConfig()
+end, getgenv().TyoConfig.AutoReadyTrade)
+
+AddToggle(TradePage, "Auto Konfirmasi (Confirm Trade)", function(v)
+	getgenv().TyoConfig.AutoConfirmTrade = v
+	SaveConfig()
+end, getgenv().TyoConfig.AutoConfirmTrade)
+
+AddToggle(TradePage, "Auto Accept Trade (Terima Otomatis)", function(v)
+	getgenv().TyoConfig.AutoAcceptTrade = v
+	SaveConfig()
+end, getgenv().TyoConfig.AutoAcceptTrade)
+
+local SendTradeReqBtn = Instance.new("TextButton")
+SendTradeReqBtn.Parent = TradePage
+SendTradeReqBtn.Size = UDim2.new(1, -5, 0, 34)
+SendTradeReqBtn.BackgroundColor3 = Color3.fromRGB(60, 120, 220)
+SendTradeReqBtn.Text = "🚀 Kirim Request Trade ke Target"
+SendTradeReqBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+SendTradeReqBtn.Font = Enum.Font.GothamBold
+SendTradeReqBtn.TextSize = 11
+SendTradeReqBtn.ZIndex = 13
+local strc = Instance.new("UICorner")
+strc.CornerRadius = UDim.new(0, 6)
+strc.Parent = SendTradeReqBtn
+TrackConn(SendTradeReqBtn.MouseButton1Click:Connect(function()
+	SendTradeRequestToTarget()
+	SendTradeReqBtn.Text = "✅ Request Terkirim!"
+	task.wait(1)
+	if IsAlive() then SendTradeReqBtn.Text = "🚀 Kirim Request Trade ke Target" end
+end))
 
 ----------------------------------------------------
 -- 3. GALATAMA PAGE
@@ -1638,9 +1924,12 @@ TeleportGalatamaBtn.ZIndex = 13
 local tgc = Instance.new("UICorner")
 tgc.CornerRadius = UDim.new(0, 6)
 tgc.Parent = TeleportGalatamaBtn
-TeleportGalatamaBtn.MouseButton1Click:Connect(function()
-	pcall(function() LocalPlayer.Character.HumanoidRootPart.CFrame = CFrame.new(-8008.12744, 1227.96838, -6091.92627) + Vector3.new(0, 5, 0) end)
-end)
+TrackConn(TeleportGalatamaBtn.MouseButton1Click:Connect(function()
+	pcall(function()
+		local hrp = LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("HumanoidRootPart")
+		if hrp then hrp.CFrame = CFrame.new(-8008.12744, 1227.96838, -6091.92627) + Vector3.new(0, 5, 0) end
+	end)
+end))
 
 AddToggle(GalatamaPage, "Aktifkan Auto Join Galatama", function(v)
 	getgenv().AutoGalatamaRunning = v
@@ -1661,10 +1950,10 @@ AddToggle(GalatamaPage, "Auto Teleport Saat Event Core Berlangsung", function(v)
 local SavedPreviousSpot = nil
 local IsAtCoreEvent = false
 task.spawn(function()
-	while true do
+	while IsAlive() do
 		if getgenv().AutoDetectCoreEvent then
 			pcall(function()
-				local currentMinute = tonumber(os.date("%M"))
+				local currentMinute = tonumber(os.date("%M")) or 0
 				local isEventTime = (currentMinute >= 0 and currentMinute <= 10)
 
 				if isEventTime then
@@ -1678,25 +1967,16 @@ task.spawn(function()
 					local character = LocalPlayer.Character
 					local hrp = character and character:FindFirstChild("HumanoidRootPart")
 					local targetCFrame = FishingSpots["Spot Mancing Core"]
-					if hrp and targetCFrame then
-						if (hrp.Position - targetCFrame.Position).Magnitude > 20 then
-							hrp.CFrame = targetCFrame + Vector3.new(0, 5, 0)
-						end
+					if hrp and targetCFrame and (hrp.Position - targetCFrame.Position).Magnitude > 20 then
+						hrp.CFrame = targetCFrame + Vector3.new(0, 5, 0)
 					end
-				else
-					if IsAtCoreEvent then
-						IsAtCoreEvent = false
-						if SavedPreviousSpot and FishingSpots[SavedPreviousSpot] then
-							getgenv().SelectedFishingSpot = SavedPreviousSpot
-							SetSpotDisplay(SavedPreviousSpot)
-
-							local character = LocalPlayer.Character
-							local hrp = character and character:FindFirstChild("HumanoidRootPart")
-							local prevCFrame = FishingSpots[SavedPreviousSpot]
-							if hrp and prevCFrame then
-								hrp.CFrame = prevCFrame + Vector3.new(0, 5, 0)
-							end
-						end
+				elseif IsAtCoreEvent then
+					IsAtCoreEvent = false
+					if SavedPreviousSpot and FishingSpots[SavedPreviousSpot] then
+						getgenv().SelectedFishingSpot = SavedPreviousSpot
+						SetSpotDisplay(SavedPreviousSpot)
+						local hrp = LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("HumanoidRootPart")
+						if hrp then hrp.CFrame = FishingSpots[SavedPreviousSpot] + Vector3.new(0, 5, 0) end
 					end
 				end
 			end)
@@ -1734,7 +2014,12 @@ local function AddShopTeleportBtn(parent, name, cf)
 	local c = Instance.new("UICorner")
 	c.CornerRadius = UDim.new(0, 6)
 	c.Parent = btn
-	btn.MouseButton1Click:Connect(function() pcall(function() LocalPlayer.Character.HumanoidRootPart.CFrame = cf + Vector3.new(0, 5, 0) end) end)
+	TrackConn(btn.MouseButton1Click:Connect(function()
+		pcall(function()
+			local hrp = LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("HumanoidRootPart")
+			if hrp then hrp.CFrame = cf + Vector3.new(0, 5, 0) end
+		end)
+	end))
 end
 
 AddShopTeleportBtn(TeleportShopPage, "Tempat Jual Ikan", CFrame.new(-7066.7, 1310.7, -9584.8))
@@ -1746,7 +2031,7 @@ AddShopTeleportBtn(TeleportShopPage, "Title Shop", CFrame.new(-7065.5, 1310.7, -
 AddShopTeleportBtn(TeleportShopPage, "Toko Mutiara", CFrame.new(381.3, 444.8, -8790.7))
 
 ----------------------------------------------------
--- 5. SUMMIT PAGE (SAFER PACING TO PREVENT ERROR 267)
+-- 5. SUMMIT PAGE (SAFE PACED TP)
 ----------------------------------------------------
 local SummitPage = pages["Summit"]
 
@@ -1768,43 +2053,43 @@ getgenv().SummitLoopId = getgenv().SummitLoopId or 0
 
 local SummitPoints = {
 	{"Cp1", CFrame.new(463.3, 446.8, -8942.2)},
-	{"Tengah 1", CFrame.new(474.590057, 447.956573, -9159.24023, 0.999968529, -0.000852574885, -0.00788716134, -1.21188393e-10, 0.994208276, -0.107470497, 0.0079331072, 0.107467115, 0.994176984)},
+	{"Tengah 1", CFrame.new(474.590057, 447.956573, -9159.24023)},
 	{"Cp2", CFrame.new(449.7, 493.1, -9568.7)},
-	{"Tengah 2", CFrame.new(445.483307, 621.606934, -9778.32324, 0.997986615, -0.0062114615, 0.0631198436, 2.39959358e-10, 0.995192885, 0.0979343653, -0.0634247363, -0.0977371857, 0.993189156)},
+	{"Tengah 2", CFrame.new(445.483307, 621.606934, -9778.32324)},
 	{"Cp3", CFrame.new(390.6, 633.1, -10113.9)},
-	{"Tengah 3", CFrame.new(395.853546, 635.549683, -10386.791, 0.999716818, 0.00315287593, -0.0235871132, 5.91942884e-10, 0.991184175, 0.132491052, 0.0237969011, -0.132453531, 0.990903497)},
+	{"Tengah 3", CFrame.new(395.853546, 635.549683, -10386.791)},
 	{"Cp4", CFrame.new(489.6, 641.1, -10681.5)},
-	{"Tengah 4", CFrame.new(956.084595, 697.091187, -10802.7363, 0.795761228, -0.0310973153, -0.604811549, -1.72196937e-10, 0.99868077, -0.0513487086, 0.60561049, 0.0408613123, 0.794711471)},
+	{"Tengah 4", CFrame.new(956.084595, 697.091187, -10802.7363)},
 	{"Cp5", CFrame.new(1085.5, 728.1, -11156.4)},
-	{"Tengah 5", CFrame.new(1057.28174, 733.071716, -11465.1123, 0.986154497, 0.0050284788, -0.165753007, 1.63842329e-09, 0.99954015, 0.030323239, 0.165829256, -0.0299033988, 0.985700965)},
+	{"Tengah 5", CFrame.new(1057.28174, 733.071716, -11465.1123)},
 	{"Cp6", CFrame.new(972.1, 737.3, -11810.8)},
-	{"Tengah 6", CFrame.new(691.74884, 797.521545, -11823.7451, 0.0396752357, -0.102132671, 0.993979275, -7.48076157e-10, 0.99476254, 0.102213152, -0.999212623, -0.00405533146, 0.0394674353)},
+	{"Tengah 6", CFrame.new(691.74884, 797.521545, -11823.7451)},
 	{"Cp7", CFrame.new(394.5, 889.3, -11830.1)},
-	{"Tengah 7", CFrame.new(49.462944, 888.104858, -11861.6387, -0.34944579, -0.19423911, 0.916601777, -3.19386761e-09, 0.978275597, 0.207308546, -0.936956584, 0.0724430978, -0.341854304)},
+	{"Tengah 7", CFrame.new(49.462944, 888.104858, -11861.6387)},
 	{"Cp8", CFrame.new(-324.6, 853.1, -11727.9)},
-	{"Tengah 8", CFrame.new(-586.720459, 854.341248, -11757.834, -0.0317074656, -0.143703595, 0.989112675, -3.78500481e-10, 0.989610255, 0.14377588, -0.999497175, 0.00455876859, -0.0313780345)},
-	{"Cp9", CFrame.new(-873.571655, 857.913574, -11736.6006, -0.0475608706, -0.0613531955, 0.996982336, -8.74402217e-11, 0.998111844, 0.0614227057, -0.998868346, 0.00292131724, -0.0474710688)},
-	{"Tengah 9", CFrame.new(-1278.78198, 862.183228, -11790.2275, 0.987442195, -0.0267404672, 0.155701235, 5.12804066e-09, 0.985570729, 0.169264019, -0.157980785, -0.167138427, 0.973194122)},
-	{"Cp10", CFrame.new(-1282.57056, 863.854065, -12096.4014, 0.999212563, 5.95095444e-05, -0.0396771468, -1.05802248e-12, 0.999998868, 0.00149984262, 0.0396771915, -0.00149866159, 0.999211431)},
-	{"Tengah 10", CFrame.new(-1163.88379, 880.556641, -12491.4229, 0.999716282, 0.00329811801, -0.0235888157, 4.36980556e-11, 0.990366638, 0.138470113, 0.0238182656, -0.138430834, 0.990085661)},
-	{"Cp11", CFrame.new(-1314.84912, 896.930481, -12835.1504, -0.0317075849, -0.0382487178, 0.998765051, -2.9176847e-10, 0.999267519, 0.0382679589, -0.999497175, 0.00121338433, -0.0316843614)},
-	{"Tengah 11", CFrame.new(-1935.85815, 918.891724, -12822.8037, 0.0555249788, -0.118038259, 0.991455495, 5.07237197e-10, 0.992987335, 0.118220635, -0.998457313, -0.0065641976, 0.0551356003)},
+	{"Tengah 8", CFrame.new(-586.720459, 854.341248, -11757.834)},
+	{"Cp9", CFrame.new(-873.571655, 857.913574, -11736.6006)},
+	{"Tengah 9", CFrame.new(-1278.78198, 862.183228, -11790.2275)},
+	{"Cp10", CFrame.new(-1282.57056, 863.854065, -12096.4014)},
+	{"Tengah 10", CFrame.new(-1163.88379, 880.556641, -12491.4229)},
+	{"Cp11", CFrame.new(-1314.84912, 896.930481, -12835.1504)},
+	{"Tengah 11", CFrame.new(-1935.85815, 918.891724, -12822.8037)},
 	{"Cp12", CFrame.new(-2314.6, 917.3, -12695.2)},
-	{"Tengah 12", CFrame.new(-2335.94287, 919.825073, -12331.4092, -0.999212563, 0.000273454934, 0.0396762192, 4.04826658e-11, 0.999976277, -0.00689199753, -0.0396771617, -0.00688657025, -0.99918884)},
+	{"Tengah 12", CFrame.new(-2335.94287, 919.825073, -12331.4092)},
 	{"Cp13", CFrame.new(-2312.1, 921.1, -11857.2)},
-	{"Tengah 13", CFrame.new(-2340.36206, 951.430298, -11351.1699, -0.999497175, 0.00360921631, -0.03150158, -6.74113487e-10, 0.993500471, 0.113827907, 0.0317076631, 0.113770671, -0.993000925)},
+	{"Tengah 13", CFrame.new(-2340.36206, 951.430298, -11351.1699)},
 	{"Cp14", CFrame.new(-2445.9, 963.1, -11055.6)},
-	{"Tengah 14", CFrame.new(-3044.74292, 981.493469, -11030.8037, 0.0238184482, -0.0852627605, 0.996073782, -5.87034976e-10, 0.996356428, 0.08528696, -0.999716282, -0.00203140359, 0.0237316638)},
+	{"Tengah 14", CFrame.new(-3044.74292, 981.493469, -11030.8037)},
 	{"Cp15", CFrame.new(-3479.9, 985.5, -11031.0)},
-	{"Tengah 15", CFrame.new(-3854.48242, 985.936829, -11009.2061, -0.0950342268, -0.142578945, 0.985210478, -2.72903367e-09, 0.989689827, 0.14322719, -0.995473981, 0.0136114825, -0.0940544084)},
+	{"Tengah 15", CFrame.new(-3854.48242, 985.936829, -11009.2061)},
 	{"Cp16", CFrame.new(-4227.4, 1005.1, -11014.3)},
-	{"Tengah 16", CFrame.new(-4490.48242, 1038.65771, -11328.7051, 0.990922332, -0.00802882854, 0.134195656, -4.68678207e-10, 0.99821502, 0.0597224832, -0.134435624, -0.0591803417, 0.989153564)},
+	{"Tengah 16", CFrame.new(-4490.48242, 1038.65771, -11328.7051)},
 	{"Cp17", CFrame.new(-4649.7, 1085.1, -11665.5)},
-	{"Tengah 17", CFrame.new(-5027.59277, 1094.36035, -11674.2949, 0.0238194466, -0.060855411, 0.997862339, -6.60101834e-11, 0.998145521, 0.0608726814, -0.999716282, -0.00144995365, 0.0237752739)},
+	{"Tengah 17", CFrame.new(-5027.59277, 1094.36035, -11674.2949)},
 	{"Cp18", CFrame.new(-5545.5, 1105.1, -11653.6)},
-	{"Tengah 18", CFrame.new(-6414.31885, 1107.92029, -11711.4941, 0.39367038, -0.111929558, 0.912411869, 1.31374795e-08, 0.992559373, 0.121761598, -0.91925168, -0.0479339212, 0.390741229)},
+	{"Tengah 18", CFrame.new(-6414.31885, 1107.92029, -11711.4941)},
 	{"Cp19", CFrame.new(-6758.2, 1101.1, -11505.7)},
-	{"Tengah 19", CFrame.new(-6762.13184, 1099.67126, -11186.042, -0.998868346, 0.00112270634, -0.0475471318, -5.17564568e-11, 0.999721348, 0.0236059148, 0.0475603864, 0.0235792007, -0.998589993)},
+	{"Tengah 19", CFrame.new(-6762.13184, 1099.67126, -11186.042)},
 	{"Cp20", CFrame.new(-6759.7, 1106.6, -10798.8)}
 }
 
@@ -1813,9 +2098,7 @@ local function GetLiveCharacterParts()
 	if not char or not char.Parent then return nil, nil, nil end
 	local hum = char:FindFirstChildOfClass("Humanoid")
 	local hrp = char:FindFirstChild("HumanoidRootPart")
-	if not hum or not hrp or not hrp.Parent or hum.Health <= 0 then
-		return char, hum, nil
-	end
+	if not hum or not hrp or not hrp.Parent or hum.Health <= 0 then return char, hum, nil end
 	return char, hum, hrp
 end
 
@@ -1836,48 +2119,32 @@ local function ApplyCFrameClean(hrp, targetCF)
 	end)
 end
 
-local function ForceTeleportCFrame(targetCF, retries, loopId)
-	retries = retries or 4
-	for _ = 1, retries do
-		if loopId and (not getgenv().AutoSummitRunning or getgenv().SummitLoopId ~= loopId) then
-			return false
-		end
-		local _, _, hrp = GetLiveCharacterParts()
-		if hrp then
-			ApplyCFrameClean(hrp, targetCF)
-			task.wait(0.12)
-			if hrp.Parent and (hrp.Position - targetCF.Position).Magnitude < 12 then
-				return true
-			end
-		else
-			task.wait(0.2)
-		end
-	end
-	return false
-end
-
 local CheckpointPartCache = {}
+local function MatchCheckpointName(objName, cpNumber)
+	local n = string.lower(objName)
+	local s = tostring(cpNumber)
+	return n == ("checkpoint " .. s) or n == ("cp" .. s) or n == s
+end
 
 local function FindCheckpointPartCached(cpNumber, approxCF)
 	local cached = CheckpointPartCache[cpNumber]
-	if cached and cached:IsA("BasePart") and cached.Parent then
-		if (cached.Position - approxCF.Position).Magnitude < 80 then
-			return cached
-		end
+	if cached and cached:IsA("BasePart") and cached.Parent and (cached.Position - approxCF.Position).Magnitude < 80 then
+		return cached
 	end
-
-	local targetExact1 = "checkpoint " .. tostring(cpNumber)
-	local targetExact2 = "cp" .. tostring(cpNumber)
-	local targetExact3 = tostring(cpNumber)
-
-	for _, obj in ipairs(workspace:GetDescendants()) do
-		if obj:IsA("BasePart") then
-			local n = string.lower(obj.Name)
-			if n == targetExact1 or n == targetExact2 or n == targetExact3 then
-				if (obj.Position - approxCF.Position).Magnitude < 80 then
-					CheckpointPartCache[cpNumber] = obj
-					return obj
-				end
+	local searchRoots = {}
+	for _, folderName in ipairs({"Checkpoints", "Checkpoint", "Map", "Summit"}) do
+		local f = Workspace:FindFirstChild(folderName)
+		if f then table.insert(searchRoots, f) end
+	end
+	if #searchRoots == 0 then table.insert(searchRoots, Workspace) end
+	for _, root in ipairs(searchRoots) do
+		local checked = 0
+		for _, obj in ipairs(root:GetDescendants()) do
+			checked += 1
+			if checked > 2500 then break end
+			if obj:IsA("BasePart") and MatchCheckpointName(obj.Name, cpNumber) and (obj.Position - approxCF.Position).Magnitude < 80 then
+				CheckpointPartCache[cpNumber] = obj
+				return obj
 			end
 		end
 	end
@@ -1891,10 +2158,7 @@ AddToggle(SummitPage, "Auto Summit Loop (Safe Paced TP)", function(v)
 		SetPlatformStand(false)
 		pcall(function()
 			local _, _, hrp = GetLiveCharacterParts()
-			if hrp then
-				hrp.AssemblyLinearVelocity = Vector3.zero
-				hrp.AssemblyAngularVelocity = Vector3.zero
-			end
+			if hrp then hrp.AssemblyLinearVelocity = Vector3.zero; hrp.AssemblyAngularVelocity = Vector3.zero end
 		end)
 	end
 end)
@@ -1915,10 +2179,10 @@ local function AddSummitBox(placeholder, default, onChange)
 	local bc = Instance.new("UICorner")
 	bc.CornerRadius = UDim.new(0, 6)
 	bc.Parent = box
-	box.FocusLost:Connect(function()
+	TrackConn(box.FocusLost:Connect(function()
 		local n = tonumber(box.Text)
 		if n then onChange(n) end
-	end)
+	end))
 end
 
 AddSummitBox("Tinggi di titik Tengah (Cth: 6)", 6, function(n) getgenv().SummitHeight = n end)
@@ -1926,137 +2190,68 @@ AddSummitBox("Tinggi di titik Cp (Cth: 1.5)", 1.5, function(n) getgenv().SummitC
 AddToggle(SummitPage, "Pakai Remote Checkpoint (opsional)", function(v) getgenv().SummitUseRemote = v end)
 AddSummitBox("Jeda Aman di tiap Cp (detik, Cth: 0.85)", 0.85, function(n) getgenv().SummitDelay = math.max(n, 0.35) end)
 
-local function TouchCheckpointSafe(cpNumber, approxCF, loopId)
-	local _, _, hrp = GetLiveCharacterParts()
-	if not hrp or not getgenv().AutoSummitRunning or getgenv().SummitLoopId ~= loopId then return end
-
-	local part = FindCheckpointPartCached(cpNumber, approxCF)
-	if not part then
-		pcall(function()
-			LocalPlayer:RequestStreamAroundAsync(approxCF.Position, 6)
-		end)
-		task.wait(0.1)
-		part = FindCheckpointPartCached(cpNumber, approxCF)
-	end
-
-	_, _, hrp = GetLiveCharacterParts()
-	if not hrp or not getgenv().AutoSummitRunning or getgenv().SummitLoopId ~= loopId then return end
-
-	if part and part.Parent then
-		local touchCF = part.CFrame + Vector3.new(0, 1, 0)
-		ApplyCFrameClean(hrp, touchCF)
-
-		if firetouchinterest then
-			pcall(function()
-				firetouchinterest(hrp, part, 0)
-				task.wait(0.05)
-				firetouchinterest(hrp, part, 1)
-			end)
-		end
-	else
-		ApplyCFrameClean(hrp, approxCF)
-	end
-end
-
 task.spawn(function()
-	while true do
+	while IsAlive() do
 		if getgenv().AutoSummitRunning then
 			local myLoopId = getgenv().SummitLoopId
-			local finishedAllCheckpoints = false
-
-			local ok = pcall(function()
+			local finished = false
+			pcall(function()
 				local _, hum, hrp = GetLiveCharacterParts()
-				if not hrp or not hum then
-					task.wait(0.5)
-					return
-				end
-
+				if not hrp or not hum then task.wait(0.5); return end
 				SetPlatformStand(true)
 				local midHeight = tonumber(getgenv().SummitHeight) or 6
 				local cpHeight = tonumber(getgenv().SummitCpHeight) or 1.5
 				local cpDelay = math.max(tonumber(getgenv().SummitDelay) or 0.85, 0.35)
 
 				for _, point in ipairs(SummitPoints) do
-					if not getgenv().AutoSummitRunning or getgenv().SummitLoopId ~= myLoopId then
-						return
-					end
-
+					if not IsAlive() or not getgenv().AutoSummitRunning or getgenv().SummitLoopId ~= myLoopId then return end
 					_, hum, hrp = GetLiveCharacterParts()
-					if not hrp or not hum then
-						task.wait(0.5)
-						return
-					end
+					if not hrp or not hum then return end
 
 					local name = point[1]
 					local cpIndex = string.match(name, "^Cp(%d+)$")
-					local height = cpIndex and cpHeight or midHeight
-					local destCF = point[2] + Vector3.new(0, height, 0)
-
+					local destCF = point[2] + Vector3.new(0, cpIndex and cpHeight or midHeight, 0)
 					ApplyCFrameClean(hrp, destCF)
 
 					if cpIndex then
 						local cpNum = tonumber(cpIndex)
-						TouchCheckpointSafe(cpNum, point[2], myLoopId)
-
+						local part = FindCheckpointPartCached(cpNum, point[2])
+						if part and part.Parent then
+							ApplyCFrameClean(hrp, part.CFrame + Vector3.new(0, 1, 0))
+							if firetouchinterest then
+								pcall(function() firetouchinterest(hrp, part, 0); task.wait(0.05); firetouchinterest(hrp, part, 1) end)
+							end
+						end
 						local elapsed = 0
 						while elapsed < cpDelay do
-							if not getgenv().AutoSummitRunning or getgenv().SummitLoopId ~= myLoopId then
-								return
-							end
-							_, hum, hrp = GetLiveCharacterParts()
-							if hrp and (hrp.Position - point[2].Position).Magnitude > 25 then
-								ApplyCFrameClean(hrp, destCF)
-							end
+							if not IsAlive() or not getgenv().AutoSummitRunning or getgenv().SummitLoopId ~= myLoopId then return end
 							local step = math.min(0.08, cpDelay - elapsed)
 							task.wait(step)
 							elapsed = elapsed + step
 						end
-
-						if getgenv().SummitUseRemote and getgenv().AutoSummitRunning and getgenv().SummitLoopId == myLoopId then
+						if getgenv().SummitUseRemote then
 							pcall(function()
 								local cpRemote = ReplicatedStorage:FindFirstChild("Remote")
 									and ReplicatedStorage.Remote:FindFirstChild("Checkpoint")
 									and ReplicatedStorage.Remote.Checkpoint:FindFirstChild("TpToCheckpoint")
-								if cpRemote then
-									cpRemote:FireServer(cpNum)
-								end
+								if cpRemote then cpRemote:FireServer(cpNum) end
 							end)
 						end
 					else
 						task.wait(0.25)
 					end
 				end
-
-				finishedAllCheckpoints = true
+				finished = true
 			end)
-
-			if not ok then
-				task.wait(0.4)
-			end
-
-			if finishedAllCheckpoints and getgenv().AutoSummitRunning and getgenv().SummitLoopId == myLoopId then
+			if finished and IsAlive() and getgenv().AutoSummitRunning and getgenv().SummitLoopId == myLoopId then
 				SetPlatformStand(false)
-				task.wait(0.5)
-
-				-- 1. TP ke titik summit setelah Cp20 (-6767.1, 1310.2, -10083.6) & tunggu summit selesai di titik ini
-				if getgenv().AutoSummitRunning and getgenv().SummitLoopId == myLoopId then
-					pcall(function()
-						LocalPlayer:RequestStreamAroundAsync(Vector3.new(-6767.1, 1310.2, -10083.6), 8)
-					end)
-					ForceTeleportCFrame(CFrame.new(-6767.1, 1310.2 + 3, -10083.6), 4, myLoopId)
-					task.wait(1.8)
-				end
-
-				-- 2. Setelah summit di titik tersebut, baru TP ke portal merah (-6830.55, 1311.0, -9846.85)
-				if getgenv().AutoSummitRunning and getgenv().SummitLoopId == myLoopId then
-					pcall(function()
-						LocalPlayer:RequestStreamAroundAsync(Vector3.new(-6830.55, 1311.0, -9846.85), 8)
-					end)
-					ForceTeleportCFrame(CFrame.new(-6830.55, 1311.0 + 1.5, -9846.85), 4, myLoopId)
-					task.wait(1.8)
+				local _, _, hrp = GetLiveCharacterParts()
+				if hrp then
+					ApplyCFrameClean(hrp, CFrame.new(-6767.1, 1313.2, -10083.6))
+					task.wait(1.5)
+					ApplyCFrameClean(hrp, CFrame.new(-6830.55, 1312.5, -9846.85))
 				end
 			end
-
 			task.wait(0.75)
 		else
 			SetPlatformStand(false)
@@ -2098,28 +2293,21 @@ PencatatLokasiBtn.ZIndex = 13
 local plc = Instance.new("UICorner")
 plc.CornerRadius = UDim.new(0, 6)
 plc.Parent = PencatatLokasiBtn
-
-PencatatLokasiBtn.MouseButton1Click:Connect(function()
+TrackConn(PencatatLokasiBtn.MouseButton1Click:Connect(function()
 	pcall(function()
-		local char = LocalPlayer.Character
-		local hrp = char and char:FindFirstChild("HumanoidRootPart")
+		local hrp = LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("HumanoidRootPart")
 		if hrp then
-			local pos = hrp.CFrame
-			local outStr = "CFrame.new(" .. tostring(pos) .. ")"
+			local outStr = "CFrame.new(" .. tostring(hrp.CFrame) .. ")"
 			print(outStr)
-			if setclipboard then
-				setclipboard(outStr)
-			end
+			if setclipboard then setclipboard(outStr) end
 			PencatatLokasiBtn.Text = "✅ Tersalin!"
-			task.wait(1.5)
-			PencatatLokasiBtn.Text = "📍 Pencatat Lokasi"
 		else
 			PencatatLokasiBtn.Text = "❌ Karakter Belum Siap!"
-			task.wait(1.5)
-			PencatatLokasiBtn.Text = "📍 Pencatat Lokasi"
 		end
+		task.wait(1.5)
+		if IsAlive() then PencatatLokasiBtn.Text = "📍 Pencatat Lokasi" end
 	end)
-end)
+end))
 
 local SpeedBox = Instance.new("TextBox")
 SpeedBox.Parent = PlayerPage
@@ -2136,10 +2324,15 @@ SpeedBox.ZIndex = 13
 local spc = Instance.new("UICorner")
 spc.CornerRadius = UDim.new(0, 6)
 spc.Parent = SpeedBox
-SpeedBox.FocusLost:Connect(function()
+TrackConn(SpeedBox.FocusLost:Connect(function()
 	local num = tonumber(SpeedBox.Text)
-	if num then pcall(function() LocalPlayer.Character.Humanoid.WalkSpeed = num end) end
-end)
+	if num then
+		pcall(function()
+			local hum = LocalPlayer.Character and LocalPlayer.Character:FindFirstChildOfClass("Humanoid")
+			if hum then hum.WalkSpeed = num end
+		end)
+	end
+end))
 
 local JumpBox = Instance.new("TextBox")
 JumpBox.Parent = PlayerPage
@@ -2156,41 +2349,29 @@ JumpBox.ZIndex = 13
 local jbc = Instance.new("UICorner")
 jbc.CornerRadius = UDim.new(0, 6)
 jbc.Parent = JumpBox
-JumpBox.FocusLost:Connect(function()
+TrackConn(JumpBox.FocusLost:Connect(function()
 	local num = tonumber(JumpBox.Text)
-	if num then
-		getgenv().JumpPowerValue = num
-	end
-end)
+	if num then getgenv().JumpPowerValue = num end
+end))
 
-AddToggle(PlayerPage, "🦘 Aktifkan High Jump", function(v)
-	getgenv().HighJumpRunning = v
-end, false)
+AddToggle(PlayerPage, "🦘 Aktifkan High Jump", function(v) getgenv().HighJumpRunning = v end, false)
 
 task.spawn(function()
-	while true do
-		pcall(function()
-			if getgenv().HighJumpRunning then
-				local char = LocalPlayer.Character
-				local hum = char and char:FindFirstChildOfClass("Humanoid")
+	while IsAlive() do
+		if getgenv().HighJumpRunning then
+			pcall(function()
+				local hum = LocalPlayer.Character and LocalPlayer.Character:FindFirstChildOfClass("Humanoid")
 				if hum then
-					pcall(function()
-						hum.UseJumpPower = true
-						hum.JumpPower = getgenv().JumpPowerValue
-					end)
-					pcall(function()
-						hum.JumpHeight = getgenv().JumpPowerValue / 3
-					end)
+					pcall(function() hum.UseJumpPower = true; hum.JumpPower = getgenv().JumpPowerValue end)
+					pcall(function() hum.JumpHeight = getgenv().JumpPowerValue / 3 end)
 				end
-			end
-		end)
+			end)
+		end
 		task.wait(0.5)
 	end
 end)
 
-AddToggle(PlayerPage, "Anti-AFK", function(v)
-	getgenv().AntiAFKRunning = v
-end, true)
+AddToggle(PlayerPage, "Anti-AFK", function(v) getgenv().AntiAFKRunning = v end, true)
 
 ----------------------------------------------------
 -- 7. TELEPORT PLAYER PAGE
@@ -2222,9 +2403,10 @@ rpc.Parent = RefreshPlayerBtn
 
 local PlayerListContainer = Instance.new("ScrollingFrame")
 PlayerListContainer.Parent = PlayerTpPage
-PlayerListContainer.Size = UDim2.new(1, -5, 0, 210)
+PlayerListContainer.Size = UDim2.new(1, -5, 0, 200)
 PlayerListContainer.BackgroundTransparency = 1
 PlayerListContainer.CanvasSize = UDim2.new(0, 0, 0, 0)
+PlayerListContainer.AutomaticCanvasSize = Enum.AutomaticSize.Y
 PlayerListContainer.ScrollBarThickness = 3
 PlayerListContainer.ScrollBarImageColor3 = Color3.fromRGB(80, 150, 255)
 PlayerListContainer.ZIndex = 13
@@ -2234,20 +2416,16 @@ ListLayout.Parent = PlayerListContainer
 ListLayout.SortOrder = Enum.SortOrder.LayoutOrder
 ListLayout.Padding = UDim.new(0, 4)
 
-ListLayout:GetPropertyChangedSignal("AbsoluteContentSize"):Connect(function()
-	PlayerListContainer.CanvasSize = UDim2.new(0, 0, 0, ListLayout.AbsoluteContentSize.Y + 10)
-end)
-
 local function GetCharacterRootPart(char)
 	if not char then return nil end
-	return char:FindFirstChild("HumanoidRootPart")
-		or char:FindFirstChild("Torso")
-		or char:FindFirstChild("UpperTorso")
-		or char:FindFirstChild("Head")
+	return char:FindFirstChild("HumanoidRootPart") or char:FindFirstChild("Torso") or char:FindFirstChild("UpperTorso") or char:FindFirstChild("Head")
 end
 
 local function ScanAndDisplayPlayers()
-	for _, child in ipairs(PlayerListContainer:GetChildren()) do if child:IsA("Frame") or child:IsA("TextButton") then child:Destroy() end end
+	if not IsAlive() then return end
+	for _, child in ipairs(PlayerListContainer:GetChildren()) do
+		if child:IsA("Frame") or child:IsA("TextButton") then child:Destroy() end
+	end
 	for _, plr in ipairs(Players:GetPlayers()) do
 		if plr ~= LocalPlayer then
 			local card = Instance.new("Frame")
@@ -2256,10 +2434,7 @@ local function ScanAndDisplayPlayers()
 			card.BackgroundColor3 = Color3.fromRGB(18, 24, 38)
 			card.BackgroundTransparency = 0.2
 			card.ZIndex = 14
-
-			local cc = Instance.new("UICorner")
-			cc.CornerRadius = UDim.new(0, 6)
-			cc.Parent = card
+			local cc = Instance.new("UICorner"); cc.CornerRadius = UDim.new(0, 6); cc.Parent = card
 
 			local pName = Instance.new("TextLabel")
 			pName.Parent = card
@@ -2283,59 +2458,34 @@ local function ScanAndDisplayPlayers()
 			tpBtn.Font = Enum.Font.GothamBold
 			tpBtn.TextSize = 10
 			tpBtn.ZIndex = 15
+			local tpc = Instance.new("UICorner"); tpc.CornerRadius = UDim.new(0, 4); tpc.Parent = tpBtn
 
-			local tpc = Instance.new("UICorner")
-			tpc.CornerRadius = UDim.new(0, 4)
-			tpc.Parent = tpBtn
-
-			tpBtn.MouseButton1Click:Connect(function()
+			TrackConn(tpBtn.MouseButton1Click:Connect(function()
 				task.spawn(function()
 					pcall(function()
-						local targetChar = plr.Character
-						local targetPart = GetCharacterRootPart(targetChar)
-						local myChar = LocalPlayer.Character
-						local myPart = GetCharacterRootPart(myChar)
-
+						local targetPart = GetCharacterRootPart(plr.Character)
+						local myPart = GetCharacterRootPart(LocalPlayer.Character)
 						if targetPart and myPart then
-							pcall(function()
-								LocalPlayer:RequestStreamAroundAsync(targetPart.Position, 10)
-							end)
+							pcall(function() LocalPlayer:RequestStreamAroundAsync(targetPart.Position, 10) end)
 							task.wait(0.2)
-
-							if myPart:IsA("BasePart") then
-								myPart.Anchored = false
-								myPart.AssemblyLinearVelocity = Vector3.zero
-								myPart.AssemblyAngularVelocity = Vector3.zero
-							end
-
-							local targetCFrame = targetPart.CFrame * CFrame.new(0, 3, 2)
-							for i = 1, 5 do
-								if myChar and myPart and targetPart.Parent then
-									myPart.CFrame = targetCFrame
-								end
-								task.wait(0.05)
-							end
-
+							ApplyCFrameClean(myPart, targetPart.CFrame * CFrame.new(0, 3, 2))
 							tpBtn.Text = "Berhasil!"
-							task.wait(1)
-							tpBtn.Text = "Teleport"
 						else
 							tpBtn.Text = "Gagal!"
-							task.wait(1)
-							tpBtn.Text = "Teleport"
 						end
+						task.wait(1)
+						if IsAlive() then tpBtn.Text = "Teleport" end
 					end)
 				end)
-			end)
+			end))
 		end
 	end
 end
 
-RefreshPlayerBtn.MouseButton1Click:Connect(ScanAndDisplayPlayers)
+TrackConn(RefreshPlayerBtn.MouseButton1Click:Connect(ScanAndDisplayPlayers))
 task.spawn(function() task.wait(2); ScanAndDisplayPlayers() end)
-
-Players.PlayerAdded:Connect(ScanAndDisplayPlayers)
-Players.PlayerRemoving:Connect(ScanAndDisplayPlayers)
+TrackConn(Players.PlayerAdded:Connect(ScanAndDisplayPlayers))
+TrackConn(Players.PlayerRemoving:Connect(ScanAndDisplayPlayers))
 
 ----------------------------------------------------
 -- 8. SETTINGS & PERFORMANCE PAGE
@@ -2371,64 +2521,58 @@ AntiLagBtn.TextColor3 = Color3.fromRGB(12, 16, 26)
 AntiLagBtn.Font = Enum.Font.GothamBold
 AntiLagBtn.TextSize = 11
 AntiLagBtn.ZIndex = 13
-local alc = Instance.new("UICorner")
-alc.CornerRadius = UDim.new(0, 6)
-alc.Parent = AntiLagBtn
+local alc = Instance.new("UICorner"); alc.CornerRadius = UDim.new(0, 6); alc.Parent = AntiLagBtn
 
+local isPotatoBusy = false
 local function ApplyExtremePotatoAndNoWalls()
-	pcall(function()
-		Lighting.GlobalShadows = false
-		Lighting.FogEnd = 100
-		Lighting.FogStart = 0
-		Lighting.Brightness = 2
-		settings().Rendering.QualityLevel = Enum.QualityLevel.Level01
-
+	if isPotatoBusy then return end
+	isPotatoBusy = true
+	task.spawn(function()
 		pcall(function()
-			Workspace.CurrentCamera.CFrame = Workspace.CurrentCamera.CFrame
-			LocalPlayer.CameraMaxZoomDistance = 30
-			LocalPlayer.CameraMinZoomDistance = 5
-		end)
-
-		for _, v in ipairs(Lighting:GetChildren()) do
-			if v:IsA("PostEffect") or v:IsA("Sky") or v:IsA("Atmosphere") or v:IsA("BloomEffect") or v:IsA("BlurEffect") or v:IsA("ColorCorrectionEffect") or v:IsA("SunRaysEffect") then
-				v:Destroy()
+			Lighting.GlobalShadows = false
+			Lighting.FogEnd = 100
+			Lighting.FogStart = 0
+			Lighting.Brightness = 2
+			pcall(function() settings().Rendering.QualityLevel = Enum.QualityLevel.Level01 end)
+			pcall(function() LocalPlayer.CameraMaxZoomDistance = 30; LocalPlayer.CameraMinZoomDistance = 5 end)
+			for _, v in ipairs(Lighting:GetChildren()) do
+				if v:IsA("PostEffect") or v:IsA("Sky") or v:IsA("Atmosphere") then v:Destroy() end
 			end
-		end
-
-		for _, v in ipairs(workspace:GetDescendants()) do
-			pcall(function()
-				local nameLower = string.lower(v.Name)
-				if v:IsA("ParticleEmitter") or v:IsA("Trail") or v:IsA("Beam") or v:IsA("Fire") or v:IsA("Smoke") or v:IsA("Sparkles") or v:IsA("Explosion") or v:IsA("Highlight") or v:IsA("Decal") or v:IsA("Texture") then
-					v:Destroy()
-				elseif v:IsA("BasePart") then
-					if string.find(nameLower, "wall") or string.find(nameLower, "tembok") or string.find(nameLower, "dinding") or string.find(nameLower, "building") or string.find(nameLower, "house") or string.find(nameLower, "prop") or string.find(nameLower, "rock") or string.find(nameLower, "tree") then
+			local descendants = Workspace:GetDescendants()
+			for i, v in ipairs(descendants) do
+				if not IsAlive() then break end
+				pcall(function()
+					local nameLower = string.lower(v.Name)
+					if v:IsA("ParticleEmitter") or v:IsA("Trail") or v:IsA("Beam") or v:IsA("Fire") or v:IsA("Smoke") or v:IsA("Sparkles") or v:IsA("Explosion") or v:IsA("Highlight") or v:IsA("Decal") or v:IsA("Texture") then
 						v:Destroy()
-					else
-						v.Material = Enum.Material.SmoothPlastic
-						v.Reflectance = 0
-						v.CastShadow = false
+					elseif v:IsA("BasePart") then
+						if string.find(nameLower, "wall") or string.find(nameLower, "tembok") or string.find(nameLower, "dinding") or string.find(nameLower, "prop") or string.find(nameLower, "rock") or string.find(nameLower, "tree") then
+							v:Destroy()
+						else
+							v.Material = Enum.Material.SmoothPlastic
+							v.Reflectance = 0
+							v.CastShadow = false
+						end
 					end
-				end
-			end)
-		end
-
-		if workspace:FindFirstChildOfClass("Terrain") then
-			local terrain = workspace:FindFirstChildOfClass("Terrain")
-			terrain.WaterWaveSize = 0
-			terrain.WaterWaveSpeed = 0
-			terrain.WaterTransparency = 1
-			terrain.WaterReflectance = 0
-			pcall(function() sethiddenproperty(terrain, "Decoration", false) end)
-		end
+				end)
+				if i % 350 == 0 then task.wait() end
+			end
+			local terrain = Workspace:FindFirstChildOfClass("Terrain")
+			if terrain then
+				terrain.WaterWaveSize = 0; terrain.WaterWaveSpeed = 0; terrain.WaterTransparency = 1; terrain.WaterReflectance = 0
+				pcall(function() sethiddenproperty(terrain, "Decoration", false) end)
+			end
+		end)
+		isPotatoBusy = false
 	end)
 end
 
-AntiLagBtn.MouseButton1Click:Connect(function()
+TrackConn(AntiLagBtn.MouseButton1Click:Connect(function()
 	ApplyExtremePotatoAndNoWalls()
 	AntiLagBtn.Text = "⚡ Tembok Dihapus & Render Diminimalkan!"
 	AntiLagBtn.BackgroundColor3 = Color3.fromRGB(80, 150, 255)
 	AntiLagBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
-end)
+end))
 
 local BlackScreenGui = nil
 local BlackScreenToggleBtn = Instance.new("TextButton")
@@ -2442,16 +2586,13 @@ BlackScreenToggleBtn.Font = Enum.Font.GothamMedium
 BlackScreenToggleBtn.TextSize = 11
 BlackScreenToggleBtn.TextXAlignment = Enum.TextXAlignment.Left
 BlackScreenToggleBtn.ZIndex = 13
-local bsc = Instance.new("UICorner")
-bsc.CornerRadius = UDim.new(0, 6)
-bsc.Parent = BlackScreenToggleBtn
+local bsc = Instance.new("UICorner"); bsc.CornerRadius = UDim.new(0, 6); bsc.Parent = BlackScreenToggleBtn
 local isBlackScreen = false
 
-BlackScreenToggleBtn.MouseButton1Click:Connect(function()
+TrackConn(BlackScreenToggleBtn.MouseButton1Click:Connect(function()
 	isBlackScreen = not isBlackScreen
 	BlackScreenToggleBtn.Text = " 📱 Black Screen (Battery Saver): " .. (isBlackScreen and "[ON]" or "[OFF]")
 	BlackScreenToggleBtn.BackgroundColor3 = isBlackScreen and Color3.fromRGB(80, 150, 255) or Color3.fromRGB(18, 24, 38)
-
 	if isBlackScreen then
 		if not BlackScreenGui then
 			BlackScreenGui = Instance.new("ScreenGui")
@@ -2459,35 +2600,23 @@ BlackScreenToggleBtn.MouseButton1Click:Connect(function()
 			BlackScreenGui.Parent = PlayerGui
 			BlackScreenGui.DisplayOrder = 2147483647
 			BlackScreenGui.IgnoreGuiInset = true
-
-			local frame = Instance.new("Frame")
-			frame.Parent = BlackScreenGui
-			frame.Size = UDim2.new(1, 0, 1, 0)
-			frame.BackgroundColor3 = Color3.fromRGB(6, 9, 15)
-
-			local txt = Instance.new("TextLabel")
-			txt.Parent = frame
-			txt.Size = UDim2.new(1, 0, 0, 60)
-			txt.Position = UDim2.new(0, 0, 0.45, 0)
-			txt.BackgroundTransparency = 1
+			local frame = Instance.new("Frame"); frame.Parent = BlackScreenGui; frame.Size = UDim2.new(1, 0, 1, 0); frame.BackgroundColor3 = Color3.fromRGB(6, 9, 15)
+			local txt = Instance.new("TextLabel"); txt.Parent = frame; txt.Size = UDim2.new(1, 0, 0, 60); txt.Position = UDim2.new(0, 0, 0.45, 0); txt.BackgroundTransparency = 1
 			txt.Text = "🌙 AEMEATH WUTHERING WAVES HUB V3 - BATTERY SAVER ACTIVE\n(Sentuh Layar Untuk Kembali)"
-			txt.TextColor3 = Color3.fromRGB(80, 150, 255)
-			txt.Font = Enum.Font.GothamBold
-			txt.TextSize = 12
-
-			frame.InputBegan:Connect(function()
+			txt.TextColor3 = Color3.fromRGB(80, 150, 255); txt.Font = Enum.Font.GothamBold; txt.TextSize = 12
+			TrackConn(frame.InputBegan:Connect(function()
 				isBlackScreen = false
 				BlackScreenToggleBtn.Text = " 📱 Black Screen (Battery Saver): [OFF]"
 				BlackScreenToggleBtn.BackgroundColor3 = Color3.fromRGB(18, 24, 38)
 				BlackScreenGui.Enabled = false
-			end)
+			end))
 		else
 			BlackScreenGui.Enabled = true
 		end
-	else
-		if BlackScreenGui then BlackScreenGui.Enabled = false end
+	elseif BlackScreenGui then
+		BlackScreenGui.Enabled = false
 	end
-end)
+end))
 
 local WebhookToggleBtn = Instance.new("TextButton")
 WebhookToggleBtn.Parent = SettingsPage
@@ -2500,15 +2629,12 @@ WebhookToggleBtn.Font = Enum.Font.GothamMedium
 WebhookToggleBtn.TextSize = 11
 WebhookToggleBtn.TextXAlignment = Enum.TextXAlignment.Left
 WebhookToggleBtn.ZIndex = 13
-local wtc = Instance.new("UICorner")
-wtc.CornerRadius = UDim.new(0, 6)
-wtc.Parent = WebhookToggleBtn
-WebhookToggleBtn.MouseButton1Click:Connect(function()
+local wtc = Instance.new("UICorner"); wtc.CornerRadius = UDim.new(0, 6); wtc.Parent = WebhookToggleBtn
+TrackConn(WebhookToggleBtn.MouseButton1Click:Connect(function()
 	getgenv().TyoConfig.WebhookEnabled = not getgenv().TyoConfig.WebhookEnabled
 	WebhookToggleBtn.Text = " Webhook Server-Wide (Rare & Core): " .. (getgenv().TyoConfig.WebhookEnabled and "[ON]" or "[OFF]")
-	WebhookToggleBtn.BackgroundColor3 = Color3.fromRGB(18, 24, 38)
 	SaveConfig()
-end)
+end))
 
 local WebhookBox = Instance.new("TextBox")
 WebhookBox.Parent = SettingsPage
@@ -2522,13 +2648,8 @@ WebhookBox.TextColor3 = Color3.fromRGB(210, 225, 240)
 WebhookBox.Font = Enum.Font.GothamMedium
 WebhookBox.TextSize = 11
 WebhookBox.ZIndex = 13
-local wbc = Instance.new("UICorner")
-wbc.CornerRadius = UDim.new(0, 6)
-wbc.Parent = WebhookBox
-WebhookBox.FocusLost:Connect(function()
-	getgenv().TyoConfig.WebhookUrl = WebhookBox.Text
-	SaveConfig()
-end)
+local wbc = Instance.new("UICorner"); wbc.CornerRadius = UDim.new(0, 6); wbc.Parent = WebhookBox
+TrackConn(WebhookBox.FocusLost:Connect(function() getgenv().TyoConfig.WebhookUrl = WebhookBox.Text; SaveConfig() end))
 
 local TestWebhookBtn = Instance.new("TextButton")
 TestWebhookBtn.Parent = SettingsPage
@@ -2539,36 +2660,31 @@ TestWebhookBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
 TestWebhookBtn.Font = Enum.Font.GothamBold
 TestWebhookBtn.TextSize = 11
 TestWebhookBtn.ZIndex = 13
-local twc = Instance.new("UICorner")
-twc.CornerRadius = UDim.new(0, 6)
-twc.Parent = TestWebhookBtn
-TestWebhookBtn.MouseButton1Click:Connect(function()
+local twc = Instance.new("UICorner"); twc.CornerRadius = UDim.new(0, 6); twc.Parent = TestWebhookBtn
+TrackConn(TestWebhookBtn.MouseButton1Click:Connect(function()
 	pcall(function()
 		local url = getgenv().TyoConfig.WebhookUrl
 		if not url or url == "" or not string.find(url, "api/webhooks") then
 			TestWebhookBtn.Text = "❌ URL Webhook Salah / Belum Diisi!"
 			task.wait(2)
-			TestWebhookBtn.Text = "🧪 Test Kirim Webhook ke Discord"
+			if IsAlive() then TestWebhookBtn.Text = "🧪 Test Kirim Webhook ke Discord" end
 			return
 		end
-		local requestFunc = (syn and syn.request) or (http and http.request) or request or (fluxus and fluxus.request)
+		local requestFunc = GetHttpRequestFunc()
 		if requestFunc then
 			requestFunc({
-				Url = url,
-				Method = "POST",
+				Url = url, Method = "POST",
 				Headers = { ["Content-Type"] = "application/json" },
-				Body = HttpService:JSONEncode({
-					["content"] = "✅ **Aemeath Wuthering Waves Hub V3 Mount Soreya Webhook Test Berhasil!**"
-				})
+				Body = HttpService:JSONEncode({ ["content"] = "✅ **Aemeath Hub V3 Webhook Test Berhasil!**" })
 			})
 			TestWebhookBtn.Text = "✅ Pesan Test Berhasil Dikirim!"
 		else
 			TestWebhookBtn.Text = "❌ Executor Tidak Mendukung Request!"
 		end
 		task.wait(2)
-		TestWebhookBtn.Text = "🧪 Test Kirim Webhook ke Discord"
+		if IsAlive() then TestWebhookBtn.Text = "🧪 Test Kirim Webhook ke Discord" end
 	end)
-end)
+end))
 
 local SaveConfigBtn = Instance.new("TextButton")
 SaveConfigBtn.Parent = SettingsPage
@@ -2579,15 +2695,8 @@ SaveConfigBtn.TextColor3 = Color3.fromRGB(12, 16, 26)
 SaveConfigBtn.Font = Enum.Font.GothamBold
 SaveConfigBtn.TextSize = 11
 SaveConfigBtn.ZIndex = 13
-local scc = Instance.new("UICorner")
-scc.CornerRadius = UDim.new(0, 6)
-scc.Parent = SaveConfigBtn
-SaveConfigBtn.MouseButton1Click:Connect(function()
-	SaveConfig()
-	SaveConfigBtn.Text = "✅ Config Berhasil Disimpan!"
-	task.wait(1.5)
-	SaveConfigBtn.Text = "💾 Simpan Konfigurasi (Manual Save)"
-end)
+local scc = Instance.new("UICorner"); scc.CornerRadius = UDim.new(0, 6); scc.Parent = SaveConfigBtn
+TrackConn(SaveConfigBtn.MouseButton1Click:Connect(function() SaveConfig(); SaveConfigBtn.Text = "✅ Config Berhasil Disimpan!"; task.wait(1.5); if IsAlive() then SaveConfigBtn.Text = "💾 Simpan Konfigurasi (Manual Save)" end end))
 
 local LoadConfigBtn = Instance.new("TextButton")
 LoadConfigBtn.Parent = SettingsPage
@@ -2598,16 +2707,8 @@ LoadConfigBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
 LoadConfigBtn.Font = Enum.Font.GothamBold
 LoadConfigBtn.TextSize = 11
 LoadConfigBtn.ZIndex = 13
-local lcc = Instance.new("UICorner")
-lcc.CornerRadius = UDim.new(0, 6)
-lcc.Parent = LoadConfigBtn
-LoadConfigBtn.MouseButton1Click:Connect(function()
-	LoadConfig()
-	TitleCoordFrame.Visible = (getgenv().TyoConfig.ShowCoordUnderTitle == true)
-	LoadConfigBtn.Text = "✅ Config Berhasil Dimuat!"
-	task.wait(1.5)
-	LoadConfigBtn.Text = "📂 Muat Konfigurasi (Manual Load)"
-end)
+local lcc = Instance.new("UICorner"); lcc.CornerRadius = UDim.new(0, 6); lcc.Parent = LoadConfigBtn
+TrackConn(LoadConfigBtn.MouseButton1Click:Connect(function() LoadConfig(); TitleCoordFrame.Visible = (getgenv().TyoConfig.ShowCoordUnderTitle == true); LoadConfigBtn.Text = "✅ Config Berhasil Dimuat!"; task.wait(1.5); if IsAlive() then LoadConfigBtn.Text = "📂 Muat Konfigurasi (Manual Load)" end end))
 
 local ResetConfigBtn = Instance.new("TextButton")
 ResetConfigBtn.Parent = SettingsPage
@@ -2618,32 +2719,12 @@ ResetConfigBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
 ResetConfigBtn.Font = Enum.Font.GothamBold
 ResetConfigBtn.TextSize = 11
 ResetConfigBtn.ZIndex = 13
-local rcc = Instance.new("UICorner")
-rcc.CornerRadius = UDim.new(0, 6)
-rcc.Parent = ResetConfigBtn
-ResetConfigBtn.MouseButton1Click:Connect(function()
-	ResetConfig()
-	TitleCoordFrame.Visible = (getgenv().TyoConfig.ShowCoordUnderTitle == true)
-	ResetConfigBtn.Text = "🔄 Config Direset!"
-	task.wait(1.5)
-	ResetConfigBtn.Text = "🔄 Reset Konfigurasi"
-end)
+local rcc = Instance.new("UICorner"); rcc.CornerRadius = UDim.new(0, 6); rcc.Parent = ResetConfigBtn
+TrackConn(ResetConfigBtn.MouseButton1Click:Connect(function() ResetConfig(); TitleCoordFrame.Visible = (getgenv().TyoConfig.ShowCoordUnderTitle == true); ResetConfigBtn.Text = "🔄 Config Direset!"; task.wait(1.5); if IsAlive() then ResetConfigBtn.Text = "🔄 Reset Konfigurasi" end end))
 
 ----------------------------------------------------
--- BOTTOM PANEL: SESSION STAT TRACKER (LIVE)
+-- BOTTOM PANEL: SESSION STAT TRACKER
 ----------------------------------------------------
-local StatPanel = Instance.new("Frame")
-StatPanel.Parent = Main
-StatPanel.Size = UDim2.new(1, -158, 0, 24)
-StatPanel.Position = UDim2.new(0, 150, 1, -26)
-StatPanel.BackgroundColor3 = Color3.fromRGB(16, 21, 35)
-StatPanel.BackgroundTransparency = 0.2
-StatPanel.BorderSizePixel = 0
-StatPanel.ZIndex = 11
-local stpCorner = Instance.new("UICorner")
-stpCorner.CornerRadius = UDim.new(0, 6)
-stpCorner.Parent = StatPanel
-
 local StatLabel = Instance.new("TextLabel")
 StatLabel.Parent = StatPanel
 StatLabel.Size = UDim2.new(1, -10, 1, 0)
@@ -2657,22 +2738,14 @@ StatLabel.TextXAlignment = Enum.TextXAlignment.Left
 StatLabel.ZIndex = 12
 
 task.spawn(function()
-	while true do
+	while IsAlive() do
 		pcall(function()
 			local elapsed = os.time() - getgenv().SessionStartTime
 			local hours = math.floor(elapsed / 3600)
 			local mins = math.floor((elapsed % 3600) / 60)
 			local secs = elapsed % 60
-
-			local timeStr = ""
-			if hours > 0 then
-				timeStr = string.format("%02dh %02dm %02ds", hours, mins, secs)
-			elseif mins > 0 then
-				timeStr = string.format("%02dm %02ds", mins, secs)
-			else
-				timeStr = string.format("%02ds", secs)
-			end
-
+			local timeStr = hours > 0 and string.format("%02dh %02dm %02ds", hours, mins, secs)
+				or (mins > 0 and string.format("%02dm %02ds", mins, secs) or string.format("%02ds", secs))
 			StatLabel.Text = string.format("📊 Total Ikan: %d | ⏱️ Play: %s", getgenv().TotalFishCaught, timeStr)
 		end)
 		task.wait(1)
@@ -2693,21 +2766,12 @@ Float.Active = true
 Float.Selectable = true
 Float.ZIndex = 2147483647
 
-local flCorner = Instance.new("UICorner")
-flCorner.CornerRadius = UDim.new(1, 0)
-flCorner.Parent = Float
-
-local flStroke = Instance.new("UIStroke")
-flStroke.Parent = Float
-flStroke.Color = Color3.fromRGB(80, 150, 255)
-flStroke.Thickness = 2
+local flCorner = Instance.new("UICorner"); flCorner.CornerRadius = UDim.new(1, 0); flCorner.Parent = Float
+local flStroke = Instance.new("UIStroke"); flStroke.Parent = Float; flStroke.Color = Color3.fromRGB(80, 150, 255); flStroke.Thickness = 2
 
 local isFloatClick = MakeDraggable(Float, Float)
+TrackConn(Float.MouseButton1Click:Connect(function()
+	if isFloatClick() then Main.Visible = not Main.Visible end
+end))
 
-Float.MouseButton1Click:Connect(function()
-	if isFloatClick() then
-		Main.Visible = not Main.Visible
-	end
-end)
-
-print("Aemeath Wuthering Waves Hub V3 Loaded Successfully!")
+print("Aemeath Wuthering Waves Hub V3 + Auto Trade Loaded Successfully!")
